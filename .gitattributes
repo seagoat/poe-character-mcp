@@ -1,0 +1,4 @@
+# Normalise line endings: source stays LF in the repo, Windows batch stays CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

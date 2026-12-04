@@ -1,0 +1,11 @@
+{
+  "pipelineRoot": "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe1_cn",
+  "treeDataDir": "D:/PoeCharm/PathOfBuildingCommunity-Portable/TreeData/3_30",
+  "translationCsvDir": "D:/PoeCharm/Data/Translate/zh-rCN",
+  "cacheDir": "cache",
+  "powershellExe": "powershell.exe",
+  "actionTimeoutMs": 240000,
+  "allowActions": true,
+  "maxRows": 500,
+  "htmlServerPort": 5862
+}

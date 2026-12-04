@@ -1,0 +1,19 @@
+# Registers the local poe-character-mcp stdio MCP server with the DSH MCP client.
+# Server project: E:\worksrc\PathOfBuildingCommunity\_bdanalysis\poe-character-mcp
+# Tools appear as mcp__poe_character__<tool>. The read tools are fast; the action tools
+# (fetch_snapshot/report/pob_export/import_bundle/sync_translate) can take 20-120 s,
+# hence the longer per-call timeout.
+- insert:
+    - id: mcp-poe-character
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: poe_character
+        transport: stdio
+        command: 'C:\Program Files\nodejs\node.exe'
+        args:
+          - '--no-warnings'
+          - 'E:\worksrc\PathOfBuildingCommunity\_bdanalysis\poe-character-mcp\src\index.mjs'
+        cwd: 'E:\worksrc\PathOfBuildingCommunity\_bdanalysis\poe-character-mcp'
+        failOnStartupError: true
+        toolCallTimeoutMs: 240000
+        startupTimeoutMs: 30000

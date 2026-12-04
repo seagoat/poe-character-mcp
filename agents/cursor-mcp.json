@@ -1,0 +1,23 @@
+{
+  "_notes": [
+    "Merge into Cursor's MCP config: global ~/.cursor/mcp.json or per-project .cursor/mcp.json.",
+    "Restart Cursor (or reload MCP servers) after saving.",
+    "Server name 'poe_character' => mcp__poe_character__<tool>.",
+    "Cursor has no per-tool timeout setting in mcp.json. fetch_snapshot / report / pob_export /",
+    "import_bundle / sync_translate are ACTION tools (30-240 s); a client-side timeout may fire.",
+    "If that happens, run the underlying pipeline command from a terminal, or use a client with",
+    "timeouts (DSH: toolCallTimeoutMs=240000, startupTimeoutMs=30000).",
+    "Set POE1CN_ALLOW_ACTIONS=0 to disable the action tools entirely."
+  ],
+  "mcpServers": {
+    "poe_character": {
+      "command": "node",
+      "args": [
+        "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/index.mjs"
+      ],
+      "env": {
+        "POE1CN_ALLOW_ACTIONS": "0"
+      }
+    }
+  }
+}

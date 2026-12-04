@@ -1,0 +1,99 @@
+// Configuration for poe-character-mcp.
+// Defaults live here; config.json (next to package.json) overrides them; a few
+// environment variables override both. No secrets are stored here: the pipeline
+// keeps the POESESSID in <pipelineRoot>/session.txt and this server never
+// returns it to clients.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT = path.resolve(here, '..');
+
+const DEFAULTS = {
+  pipelineRoot: 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe1_cn',
+  treeDataDir: 'D:/PoeCharm/PathOfBuildingCommunity-Portable/TreeData/3_30',
+  translationCsvDir: 'D:/PoeCharm/Data/Translate/zh-rCN',
+  cacheDir: path.join(ROOT, 'cache'),
+  powershellExe: 'powershell.exe',
+  actionTimeoutMs: 240000,
+  allowActions: true,
+  maxRows: 500,
+  // Loopback port used to serve reports/*.html so the DSH sidebar browser (and
+  // any browser) can render them instead of showing the HTML source.
+  htmlServerPort: 5862,
+  // PoE2 Tencent CN: character data comes from the public WeGame companion API
+  // (share link), not from the website and not from the POESESSID. The share
+  // code is fixed for the account's shared role link; the API also returns a
+  // fresh share_code which is stored in data/share_code.txt as a fallback.
+  poe2: {
+    enabled: true,
+    root: 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe2_cn',
+    treeDataDir: 'E:/worksrc/PathOfBuildingCommunity/PathOfBuilding-PoE2/src/TreeData/0_5',
+    shareCode: '4YtAvviQqXrmc5ZfkjyvX3JwJBxWapLBdgV-MPMLBSOrFaDslTBo_mzsRrpOnlun',
+    accountName: '布萊恩#5012',
+    characterName: '黄瓜不',
+    league: '周年庆巅峰挑战',
+    shareCodeFile: '',
+    fetchDelayMs: 300,
+    timeoutMs: 30000
+  }
+};
+
+function readJsonIfPresent(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function envOverrides() {
+  const out = {};
+  if (process.env.POE1CN_ROOT) out.pipelineRoot = process.env.POE1CN_ROOT;
+  if (process.env.POE1CN_TREE_DIR) out.treeDataDir = process.env.POE1CN_TREE_DIR;
+  if (process.env.POE1CN_CSV_DIR) out.translationCsvDir = process.env.POE1CN_CSV_DIR;
+  if (process.env.POE1CN_CACHE_DIR) out.cacheDir = process.env.POE1CN_CACHE_DIR;
+  if (process.env.POE1CN_PS) out.powershellExe = process.env.POE1CN_PS;
+  if (process.env.POE1CN_ALLOW_ACTIONS === '0') out.allowActions = false;
+  if (process.env.POE1CN_ACTION_TIMEOUT_MS) out.actionTimeoutMs = Number(process.env.POE1CN_ACTION_TIMEOUT_MS);
+  if (process.env.POE1CN_MAX_ROWS) out.maxRows = Number(process.env.POE1CN_MAX_ROWS);
+  if (process.env.POE_HTML_PORT) out.htmlServerPort = Number(process.env.POE_HTML_PORT);
+  const poe2 = { ...(out.poe2 || {}) };
+  if (process.env.POE2_ROOT) poe2.root = process.env.POE2_ROOT;
+  if (process.env.POE2_TREE_DIR) poe2.treeDataDir = process.env.POE2_TREE_DIR;
+  if (process.env.POE2_SHARE_CODE) poe2.shareCode = process.env.POE2_SHARE_CODE;
+  if (process.env.POE2_LEAGUE) poe2.league = process.env.POE2_LEAGUE;
+  if (process.env.POE2_ENABLED === '0') poe2.enabled = false;
+  if (Object.keys(poe2).length) out.poe2 = poe2;
+  return out;
+}
+
+let cached = null;
+
+export function loadConfig({ reload = false } = {}) {
+  if (cached && !reload) return cached;
+  const fileConfig = readJsonIfPresent(path.join(ROOT, 'config.json')) || {};
+  const cfg = { ...DEFAULTS, ...fileConfig, ...envOverrides() };
+  cfg.pipelineRoot = path.resolve(String(cfg.pipelineRoot));
+  cfg.cacheDir = path.resolve(ROOT, String(cfg.cacheDir));
+  cfg.treeDataDir = String(cfg.treeDataDir);
+  cfg.translationCsvDir = String(cfg.translationCsvDir);
+  cfg.maxRows = Math.max(1, Math.min(5000, Number(cfg.maxRows) || 500));
+  cfg.actionTimeoutMs = Math.max(1000, Number(cfg.actionTimeoutMs) || 240000);
+  cfg.htmlServerPort = Math.max(0, Math.min(65535, Number(cfg.htmlServerPort) || 5862));
+  // Merge the PoE2 block field-by-field so config.json may override one field.
+  cfg.poe2 = { ...DEFAULTS.poe2, ...(fileConfig.poe2 || {}), ...((envOverrides().poe2) || {}) };
+  cfg.poe2.root = path.resolve(String(cfg.poe2.root));
+  cfg.poe2.treeDataDir = String(cfg.poe2.treeDataDir);
+  cfg.poe2.fetchDelayMs = Math.max(0, Math.min(5000, Number(cfg.poe2.fetchDelayMs) || 300));
+  cfg.poe2.timeoutMs = Math.max(1000, Number(cfg.poe2.timeoutMs) || 30000);
+  if (!cfg.poe2.shareCodeFile) cfg.poe2.shareCodeFile = path.join(cfg.poe2.root, 'data', 'share_code.txt');
+  cached = cfg;
+  return cfg;
+}
+
+export function ensureCacheDir(cfg = loadConfig()) {
+  fs.mkdirSync(cfg.cacheDir, { recursive: true });
+  return cfg.cacheDir;
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "poe-character-mcp 连接（PoE1 + PoE2）",
+    "description": "连接本机的流放之路国服角色数据 MCP 服务器：PoE1（角色/装备/仓库/天赋/历史/仓库SQL/PoB）与 PoE2（WeGame 角色/装备/技能/珠宝/天赋/历史），让 Agent 直接查询事实数据。",
+    "detail": "docs/DETAIL.md"
+  }
+}

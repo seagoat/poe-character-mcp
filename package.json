@@ -1,0 +1,26 @@
+{
+  "name": "poe-character-mcp",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Local MCP server for Path of Exile Tencent CN character data: PoE1 (poe.game.qq.com pipeline) and PoE2 (WeGame companion API), local history, item/stash/passive queries, warehouse SQL, fetch/report/PoB actions",
+  "main": "src/index.mjs",
+  "bin": {
+    "poe-character-mcp": "src/index.mjs"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "selftest": "node src/index.mjs --selftest",
+    "test": "node test/unit.mjs",
+    "test:supplement": "node test/supplement-unit.mjs",
+    "test:mcp": "node test/mcp-smoke.mjs",
+    "test:poe2": "node test/poe2-unit.mjs",
+    "test:poe2-talent": "node test/poe2-talent-unit.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.2.0"
+  }
+}

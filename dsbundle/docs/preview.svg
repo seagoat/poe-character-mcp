@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+  <rect width="640" height="300" rx="20" fill="#f3f6fa"/>
+  <rect x="44" y="70" width="150" height="160" rx="18" fill="#ffffff" stroke="#b7c3d2" stroke-width="2"/>
+  <text x="119" y="100" font-family="sans-serif" font-size="14" fill="#59697c" text-anchor="middle">DSH / agent</text>
+  <rect x="64" y="116" width="110" height="20" rx="6" fill="#e4edf8"/>
+  <rect x="64" y="146" width="110" height="20" rx="6" fill="#e4edf8"/>
+  <rect x="64" y="176" width="110" height="20" rx="6" fill="#e4edf8"/>
+  <path d="M212 126h96m-10-10 10 10-10 10" fill="none" stroke="#3fa7ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M308 178h-96m10-10-10 10 10 10" fill="none" stroke="#7b8b9f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="326" y="70" width="270" height="160" rx="18" fill="#ffffff" stroke="#b7c3d2" stroke-width="2"/>
+  <circle cx="362" cy="106" r="10" fill="none" stroke="#3fa7ff" stroke-width="2"/>
+  <rect x="388" y="98" width="180" height="16" rx="6" fill="#e4edf8"/>
+  <rect x="348" y="132" width="220" height="13" rx="6" fill="#eef3fa"/>
+  <rect x="348" y="154" width="200" height="13" rx="6" fill="#eef3fa"/>
+  <rect x="348" y="176" width="220" height="13" rx="6" fill="#eef3fa"/>
+  <rect x="348" y="198" width="140" height="13" rx="6" fill="#eef3fa"/>
+  <text x="461" y="222" font-family="sans-serif" font-size="12" fill="#59697c" text-anchor="middle">poe1cn-mcp server</text>
+</svg>

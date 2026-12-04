@@ -1,0 +1,25 @@
+{
+  "_notes": [
+    "Paste the mcpServers entry into Claude Desktop's claude_desktop_config.json",
+    "(Windows: %APPDATA%\\Claude\\claude_desktop_config.json), then restart Claude Desktop.",
+    "Server name 'poe_character' => tools appear as mcp__poe_character__<tool> (20 tools, see docs/TOOL-CONTRACT.md).",
+    "Claude Desktop has no per-tool timeout setting. fetch_snapshot / report / pob_export /",
+    "import_bundle / sync_translate are ACTION tools and can take 30-240 s. If the client times out,",
+    "call them from a client that supports timeouts (DSH: toolCallTimeoutMs=240000,",
+    "startupTimeoutMs=30000) or run the pipeline CLI directly.",
+    "Read-only tools (status, snapshots_list, character, skills, items_search, item_get, stash_tabs,",
+    "stash_tab, passives, history, warehouse_query, translate_names) are fast local reads.",
+    "POE1CN_ALLOW_ACTIONS=0 disables the 5 action tools (they stay listed but fail on call)."
+  ],
+  "mcpServers": {
+    "poe_character": {
+      "command": "node",
+      "args": [
+        "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/index.mjs"
+      ],
+      "env": {
+        "POE1CN_ALLOW_ACTIONS": "0"
+      }
+    }
+  }
+}

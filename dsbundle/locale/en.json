@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "poe-character-mcp connection (PoE1 + PoE2)",
+    "description": "Connects the local Path of Exile Tencent-CN data MCP server: PoE1 (character, equipment, stash, passives, history, warehouse SQL, PoB) and PoE2 (WeGame character, equipment, skills, jewels, talents, history) for direct fact queries.",
+    "detail": "docs/DETAIL.md"
+  }
+}
