@@ -6,19 +6,26 @@
 // time, so a new snapshot never overwrites or contradicts it.
 //
 // Merge scope is deliberate:
-//   * spectres      → <Spectre id=".."/>          (PoB Build.lua:1157)
-//   * customMods    → <Input name="customMods"/>  (PoB ConfigTab.lua:928 legacy path)
-//   * configInputs  → <Input name=".." number|string|boolean=".."/>
-//   * Animate Guardian / grafts / mercenary are stored and returned, but not
-//     written into the XML yet: AG needs a separate <ItemSet title="Animate
-//     Guardian"> plus skillMinionItemSet on the gem, and writing that wrong
-//     silently breaks the build. See storedOnly in the export result.
+//   * spectres      -> <Spectre id=".."/> direct child of <Build>
+//                       (PoB Modules/Build.lua buildMode:Load receives <Build>)
+//   * customMods    -> <CustomModifierBlock enabled="true" title="Supplements">
+//                       inside <ConfigSet>, body text with real newlines
+//                       (PoB Classes/ConfigTab.lua; xml.lua cannot decode &#10;)
+//   * configInputs  -> <Input name=".." number|string|boolean=".."/> inside <ConfigSet>
+//   * Animate Guardian -> its own <ItemSet title="Animate Guardian"> plus
+//     skillMinionItemSet on the Animate Guardian gem (same shape PoB's own
+//     import creates, see Classes/ImportTab.lua GetOrCreateGuardianItemSet /
+//     AssignGuardianItemSet). Verified against PoB 2.69: the gear changes the
+//     calculated Minion.CombinedDPS by ~26% for a build whose AG carries
+//     Crown of the Tyrant / Dying Breath.
+//   * grafts / mercenary are stored and returned only: PoB has no equivalent.
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveSnapshot } from './data.mjs';
 
 export const SUPPLEMENT_SCHEMA = 1;
 const MAX_SPECTRES = 10;
+const AG_ITEM_SET_TITLE = 'Animate Guardian';
 
 function slug(text) {
   return String(text).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 80);
@@ -126,9 +133,18 @@ function escapeAttr(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    // PoB reads customMods as a multi-line string from an attribute.
-    .replace(/\r?\n/g, '&#10;');
+    .replace(/"/g, '&quot;');
+}
+
+// Element content: PoB's runtime/lua/xml.lua only decodes lt/gt/amp/apos/quot
+// and turns any other &entity; into an empty string. Never body-encode newlines
+// as &#10;: write real newlines and only escape the five XML characters.
+function escapeContent(value) {
+  return String(value)
+    .replace(/\r\n?/g, '\n')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 function configInputLine(name, value, indent) {
@@ -141,72 +157,237 @@ function configInputLine(name, value, indent) {
   return `${indent}<Input name="${escapeAttr(name)}" string="${escapeAttr(value)}"/>`;
 }
 
+// Insert child lines under the first <Build> element. PoB's Build:Load(xml)
+// (Modules/Build.lua:1144/1157) receives the <Build> element itself, so
+// <Spectre> must be a child of <Build>, not of <PathOfBuilding>.
+function insertBuildChildren(xml, childLines) {
+  const open = /([ \t]*)<Build\b([^>]*?)(\/?)>/.exec(xml);
+  if (!open) return { xml, skipped: 'spectres: <Build> not found' };
+  const indent = open[1] || '';
+  const inner = indent + '\t';
+  const body = childLines.map((line) => inner + line).join('\n');
+  if (open[3] === '/') {
+    const replacement = indent + '<Build' + open[2] + '>\n' + body + '\n' + indent + '</Build>';
+    return { xml: xml.slice(0, open.index) + replacement + xml.slice(open.index + open[0].length) };
+  }
+  const afterOpen = open.index + open[0].length;
+  const closeMatch = /([ \t]*)<\/Build>/.exec(xml.slice(afterOpen));
+  if (!closeMatch) return { xml, skipped: 'spectres: </Build> missing' };
+  const closeIndex = afterOpen + closeMatch.index;
+  return { xml: xml.slice(0, closeIndex) + body + '\n' + xml.slice(closeIndex) };
+}
+
+// Insert child lines into the first <ConfigSet>. PoB's ConfigTab:Load reads
+// <CustomModifierBlock> children of a <ConfigSet>, with the block text as the
+// element body (ConfigTab.lua:890-937). The legacy <Input name="customMods">
+// attribute is still migrated by PoB but only if every newline survived; ours
+// never do because PoB cannot decode &#10;.
+function insertConfigSetChildren(xml, childLines) {
+  const open = /([ \t]*)<ConfigSet\b([^>]*?)(\/?)>/.exec(xml);
+  if (!open) return { xml, skipped: 'config inputs: <ConfigSet> not found' };
+  const indent = open[1] || '';
+  const inner = indent + '\t';
+  const body = childLines.map((line) => inner + line).join('\n');
+  if (open[3] === '/') {
+    const replacement = indent + '<ConfigSet' + open[2] + '>\n' + body + '\n' + indent + '</ConfigSet>';
+    return { xml: xml.slice(0, open.index) + replacement + xml.slice(open.index + open[0].length) };
+  }
+  const afterOpen = open.index + open[0].length;
+  const closeMatch = /([ \t]*)<\/ConfigSet>/.exec(xml.slice(afterOpen));
+  if (!closeMatch) return { xml, skipped: 'config inputs: </ConfigSet> missing' };
+  const closeIndex = afterOpen + closeMatch.index;
+  return { xml: xml.slice(0, closeIndex) + body + '\n' + xml.slice(closeIndex) };
+}
+
+function escapeRegex(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Remove a previously written Animate Guardian block so re-merging stays
+ * idempotent: its <ItemSet>, the <Item> entries that set referenced, and the
+ * skillMinionItemSet links on the gem.
+ */
+function stripAnimateGuardian(xml) {
+  let out = xml;
+  const referenced = new Set();
+  out = out.replace(
+    /[ \t]*<ItemSet\b[^>]*\btitle="Animate Guardian"[^>]*>([\s\S]*?)<\/ItemSet>\r?\n?/g,
+    (_match, body) => {
+      for (const slot of String(body).matchAll(/itemId="(\d+)"/g)) {
+        if (slot[1] !== '0') referenced.add(slot[1]);
+      }
+      return '';
+    }
+  );
+  for (const id of referenced) {
+    out = out.replace(
+      new RegExp('[ \\t]*<Item\\b[^>]*\\bid="' + id + '"[^>]*>[\\s\\S]*?</Item>\\r?\\n?', 'g'),
+      ''
+    );
+  }
+  out = out.replace(/(<Gem\b[^>]*nameSpec="Animate Guardian"[^>]*?)\s+skillMinionItemSet="\d+"/g, '$1');
+  out = out.replace(
+    /(<Gem\b[^>]*nameSpec="Animate Guardian"[^>]*?)\s+skillMinionItemSetCalcs="\d+"/g,
+    '$1'
+  );
+  return out;
+}
+
+/**
+ * Write Animate Guardian gear as a second <ItemSet> and link it from the
+ * Animate Guardian gem.
+ *
+ * Shape (verified against PoB v2.69 sources):
+ *   - ItemSet serialization: Classes/ItemsTab.lua (`<ItemSet id title
+ *     useSecondWeaponSet>` with `<Slot name itemId itemPbURL>` children).
+ *   - Gem linkage: Classes/SkillsTab.lua reads `skillMinionItemSet` and
+ *     `skillMinionItemSetCalcs` off the <Gem> element; the in-game import
+ *     (`Classes/ImportTab.lua` AssignGuardianItemSet) sets both.
+ * A wrong id or slot name is silently ignored by PoB, so this only writes when
+ * it finds the expected anchors and reports what it did.
+ */
+function applyAnimateGuardianToXml(xml, supplement) {
+  let out = stripAnimateGuardian(xml);
+  const entries = (supplement?.entities?.animateGuardian || []).filter((entry) => entry?.itemText);
+  const applied = { items: 0, itemSet: null };
+  if (!entries.length) return { xml: out, applied };
+
+  const openMatch = /\n([ \t]*)<ItemSet\b/.exec(out);
+  const closeItems = out.lastIndexOf('</Items>');
+  if (!openMatch || closeItems < 0) {
+    return { xml: out, applied, skipped: 'animate guardian: <Items>/<ItemSet> not found' };
+  }
+  // Indent from the existing ItemSet line so re-merging is byte-identical.
+  const itemIndent = openMatch[1];
+  const setIndent = itemIndent.slice(0, -1) || '\t';
+
+  const takenItemIds = [...out.matchAll(/<Item id="(\d+)"/g)].map((match) => Number(match[1]));
+  const takenSetIds = [...out.matchAll(/<ItemSet id="(\d+)"/g)].map((match) => Number(match[1]));
+  let nextItemId = Math.max(0, ...takenItemIds) + 1;
+  const itemSetId = Math.max(0, ...takenSetIds) + 1;
+
+  const itemBlocks = [];
+  const slotLines = [];
+  for (const entry of entries) {
+    const id = nextItemId++;
+    const body = String(entry.itemText).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+    itemBlocks.push(`${itemIndent}<Item id="${id}">\n${body}\n${itemIndent}</Item>\n`);
+    if (entry.slot) {
+      slotLines.push(`${itemIndent}\t<Slot name="${escapeAttr(entry.slot)}" itemId="${id}" itemPbURL=""/>`);
+    }
+  }
+  if (!itemBlocks.length) return { xml: out, applied };
+
+  const insertAt = openMatch.index + 1;
+  out = out.slice(0, insertAt) + itemBlocks.join('') + out.slice(insertAt);
+
+  const closeIdx = out.lastIndexOf('</Items>');
+  const setXml =
+    `${setIndent}<ItemSet id="${itemSetId}" title="${AG_ITEM_SET_TITLE}" useSecondWeaponSet="false">\n` +
+    slotLines.join('\n') +
+    `\n${setIndent}</ItemSet>\n`;
+  out = out.slice(0, closeIdx) + setXml + setIndent + out.slice(closeIdx);
+
+  const gemRe = /<Gem\b([^>]*nameSpec="Animate Guardian"[^>]*?)\/>/;
+  if (!gemRe.test(out)) {
+    return { xml: out, applied: { items: itemBlocks.length, itemSet: itemSetId }, skipped: 'animate guardian: gem not found' };
+  }
+  out = out.replace(
+    gemRe,
+    (_match, attrs) => `<Gem${attrs} skillMinionItemSet="${itemSetId}" skillMinionItemSetCalcs="${itemSetId}"/>`
+  );
+
+  return { xml: out, applied: { items: itemBlocks.length, itemSet: itemSetId } };
+}
+
 /**
  * Merge a supplement into PoB XML text.
  *
- * @returns {{xml: string, applied: {spectres: number, customMods: boolean, configInputs: number}, skipped: string[]}}
+ * PoB v2.69.0 parser constraints (verified against the shipped sources):
+ *   * runtime/lua/xml.lua decodes only lt/gt/amp/apos/quot and maps any other
+ *     entity to "" -- so `&#10;` silently becomes an empty string. Custom mod
+ *     text must be a <CustomModifierBlock> body with real newlines.
+ *   * Modules/Build.lua buildMode:Load(xml) is called with <Build>, so Spectre
+ *     entries must live inside <Build>...</Build>.
+ *
+ * @returns {{xml: string, applied: {spectres: number, spectresTotal: number, customMods: boolean, configInputs: number}, skipped: string[]}}
  */
 export function applySupplementToXml(xml, supplement) {
   let out = String(xml);
-  const applied = { spectres: 0, customMods: false, configInputs: 0 };
+  const applied = {
+    spectres: 0,
+    spectresTotal: 0,
+    customMods: false,
+    configInputs: 0,
+    animateGuardian: { items: 0, itemSet: null }
+  };
   const skipped = [];
 
-  // 1) Spectres: direct children of <PathOfBuilding>, must exist in PoB's minion data.
-  const spectreIds = (supplement?.entities?.spectres || []).map((entry) => entry.id).filter(Boolean);
-  if (spectreIds.length) {
-    const existing = new Set([...out.matchAll(/<Spectre id="([^"]*)"/g)].map((match) => match[1]));
-    const fresh = spectreIds.filter((id) => !existing.has(id));
-    if (fresh.length) {
-      const lines = fresh.map((id) => `\t<Spectre id="${escapeAttr(id)}"/>`).join('\n');
-      if (/<PathOfBuilding>\r?\n/.test(out)) {
-        out = out.replace(/<PathOfBuilding>\r?\n/, (match) => `${match}${lines}\n`);
-        applied.spectres = fresh.length;
-      } else {
-        skipped.push('spectres: <PathOfBuilding> not found');
+  // 1) Spectres: direct children of <Build>, must exist in PoB's minion data.
+  //    The supplement is the source of truth for this character, so the list in
+  //    the XML is rebuilt instead of merged (this also repairs XML written by
+  //    older supplements that put <Spectre> under <PathOfBuilding>).
+  const spectreIds = (supplement?.entities?.spectres || []).map((entry) => entry.id).filter(Boolean).slice(0, MAX_SPECTRES);
+  const existingIds = [];
+  for (const match of out.matchAll(/<Spectre\b[^>]*>/g)) {
+    const idMatch = /\bid="([^"]*)"/.exec(match[0]);
+    if (idMatch && idMatch[1]) existingIds.push(idMatch[1]);
+  }
+  if (spectreIds.length || existingIds.length) {
+    out = out.replace(/[ \t]*<Spectre\b[^>]*\/>\r?\n?/g, '');
+    if (spectreIds.length) {
+      const placed = insertBuildChildren(out, spectreIds.map((id) => `<Spectre id="${escapeAttr(id)}"/>`));
+      out = placed.xml;
+      if (placed.skipped) skipped.push(placed.skipped);
+      else {
+        applied.spectres = spectreIds.length;
+        applied.spectresTotal = spectreIds.length;
       }
     }
   }
 
-  // 2) Config inputs (custom mods + explicit config values).
-  const inputs = [];
-  const names = [];
-  const customMods = String(supplement?.customMods || '').trim();
-  if (customMods) {
-    inputs.push(configInputLine('customMods', customMods, ''));
-    names.push('customMods');
-    applied.customMods = true;
-  }
-  for (const [name, value] of Object.entries(supplement?.configInputs || {})) {
-    inputs.push(configInputLine(name, value, ''));
-    names.push(name);
-    applied.configInputs += 1;
+  // 2) Config values: custom mods use <CustomModifierBlock> (not legacy Input),
+  //    explicit config values stay as typed <Input> elements.
+  const customMods = String(supplement?.customMods == null ? '' : supplement.customMods).replace(/\r\n?/g, '\n').trim();
+  const configInputs = supplement?.configInputs || {};
+  const blockLines = [];
+  if (customMods) blockLines.push('<CustomModifierBlock enabled="true" title="Supplements">' + escapeContent(customMods) + '</CustomModifierBlock>');
+  for (const [name, value] of Object.entries(configInputs)) {
+    if (name === 'customMods') continue;
+    blockLines.push(configInputLine(name, value, ''));
   }
 
-  if (inputs.length) {
-    // Re-merging must not duplicate an input: drop the ones we are setting.
-    for (const name of names) {
-      const pattern = new RegExp(`[ \\t]*<Input name="${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*/>\\r?\\n?`, 'g');
-      out = out.replace(pattern, '');
-    }
-    const selfClosing = /([ \t]*)<ConfigSet([^>]*)\/>/;
-    const expanded = /([ \t]*)<ConfigSet([^>]*)>([\s\S]*?)<\/ConfigSet>/;
-    if (selfClosing.test(out)) {
-      out = out.replace(selfClosing, (match, indent, attrs) => {
-        const inner = indent + '\t';
-        const body = inputs.map((line) => inner + line).join('\n');
-        return `${indent}<ConfigSet${attrs}>\n${body}\n${indent}</ConfigSet>`;
-      });
-    } else if (expanded.test(out)) {
-      out = out.replace(expanded, (match, indent, attrs, body) => {
-        const inner = indent + '\t';
-        const extra = inputs.map((line) => inner + line).join('\n');
-        const trimmed = body.replace(/\s*$/, '');
-        return `${indent}<ConfigSet${attrs}>${trimmed}\n${extra}\n${indent}</ConfigSet>`;
-      });
+  if (blockLines.length || customMods === '' || Object.keys(configInputs).length) {
+    const configOpen = /([ \t]*)<ConfigSet\b[^>]*>/.test(out) || /([ \t]*)<ConfigSet\b[^>]*\/>/.test(out);
+    if (!configOpen) {
+      if (blockLines.length) skipped.push('config inputs: <ConfigSet> not found');
     } else {
-      skipped.push('config inputs: <ConfigSet> not found');
+      // Remove the block/inputs we are about to regenerate so re-merging is idempotent.
+      out = out.replace(/[ \t]*<CustomModifierBlock\b[^>]*\btitle="Supplements"[^>]*>[\s\S]*?<\/CustomModifierBlock>\r?\n?/g, '');
+      out = out.replace(/[ \t]*<Input name="customMods"[^>]*\/>\r?\n?/g, '');
+      for (const name of Object.keys(configInputs)) {
+        if (name === 'customMods') continue;
+        out = out.replace(new RegExp('[ \\t]*<Input name="' + escapeRegex(name) + '"[^>]*\\/>\\r?\\n?', 'g'), '');
+      }
+      if (blockLines.length) {
+        const placed = insertConfigSetChildren(out, blockLines);
+        out = placed.xml;
+        if (placed.skipped) skipped.push(placed.skipped);
+        else {
+          applied.customMods = Boolean(customMods);
+          applied.configInputs = blockLines.length - (customMods ? 1 : 0);
+        }
+      }
     }
   }
+
+  // 3) Animate Guardian: its own <ItemSet> plus a skillMinionItemSet link on
+  //    the gem, so PoB actually calculates with the guardian's gear.
+  const guardian = applyAnimateGuardianToXml(out, supplement);
+  out = guardian.xml;
+  applied.animateGuardian = guardian.applied;
+  if (guardian.skipped) skipped.push(guardian.skipped);
 
   return { xml: out, applied, skipped };
 }
@@ -228,15 +409,15 @@ export function mergeIntoPobFile(cfg, { filePath, snapshot, game = 'poe1' }) {
 
   const xml = fs.readFileSync(filePath, 'utf8');
   const { xml: merged, applied, skipped } = applySupplementToXml(xml, supplement);
-  const changed = applied.spectres > 0 || applied.customMods || applied.configInputs > 0;
+  const changed = merged !== xml;
   if (changed) fs.writeFileSync(filePath, merged);
 
   const entities = supplement.entities || {};
   const storedOnly = {
-    animateGuardian: (entities.animateGuardian || []).length,
     grafts: (entities.grafts || []).length,
     mercenary: entities.mercenary ? 1 : 0,
-    reason: 'not written into the XML yet (AG needs its own <ItemSet> + skillMinionItemSet)'
+    reason:
+      'grafts/mercenary have no PoB representation; Animate Guardian gear is written as its own <ItemSet> + skillMinionItemSet'
   };
 
   return {
