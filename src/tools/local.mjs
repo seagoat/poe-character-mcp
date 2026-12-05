@@ -8,9 +8,11 @@ import path from 'node:path';
 import { z } from 'zod';
 import { loadConfig } from '../config.mjs';
 import * as data from '../data.mjs';
-import { listSnapshots, latestSnapshotId, readSummary, statOrNull } from '../paths.mjs';
+import { listCharacters } from '../characters.mjs';
+import { listSnapshots, latestSnapshotId, latestByCharacter, readSummary, statOrNull, snapshotRawDir } from '../paths.mjs';
 import { queryWarehouse, warehouseSchema } from '../warehouse.mjs';
 import { buildStashMap } from '../location.mjs';
+import { getWealthSummary } from '../wealth.mjs';
 import { json, safe } from './util.mjs';
 
 const snapshotSchema = z
@@ -67,6 +69,18 @@ async function poe2Status(cfg) {
   try {
     const store = await poe2Store();
     out.modules.store = true;
+    out.latestByCharacter = store.readPoe2Index(cfg).latestByCharacter || {};
+    try {
+      const source = await import('../poe2/source.mjs');
+      out.shareCodes = source.listShareTargets(cfg).map((target) => ({
+        characterName: target.characterName,
+        primary: Boolean(target.primary),
+        shareCode: maskShareCode(target.shareCode),
+        latestSnapshotId: target.characterName ? out.latestByCharacter[target.characterName] || null : null
+      }));
+    } catch (error) {
+      out.shareCodesError = error.message;
+    }
     const id = store.latestPoe2SnapshotId(cfg);
     if (id) {
       const snap = store.readPoe2Snapshot(cfg, id);
@@ -90,9 +104,9 @@ async function poe2Status(cfg) {
   return out;
 }
 
-async function loadPoe2Snapshot(cfg, requested) {
+async function loadPoe2Snapshot(cfg, requested, characterName) {
   const store = await poe2Store();
-  const snapshotId = store.resolvePoe2SnapshotId(cfg, requested);
+  const snapshotId = store.resolvePoe2SnapshotId(cfg, requested, { characterName });
   const snap = store.readPoe2Snapshot(cfg, snapshotId);
   return { snapshotId, summary: snap.summary, items: snap.items, dir: snap.dir };
 }
@@ -199,6 +213,7 @@ export function registerLocalTools(server) {
       const cfg = loadConfig();
       const status = data.getStatus(cfg);
       status.games = ['poe1', 'poe2'];
+      status.latestByCharacter = latestByCharacter(cfg);
       status.poe2 = await poe2Status(cfg);
       return json(status);
     })
@@ -219,10 +234,17 @@ export function registerLocalTools(server) {
       const max = Math.max(1, Math.min(200, Number(limit) || 20));
       if (game === 'poe2') {
         const store = await poe2Store();
-        const all = store.readPoe2Index(cfg).snapshots || [];
+        const index = store.readPoe2Index(cfg);
+        const all = index.snapshots || [];
         all.sort((a, b) => String(b.snapshotId).localeCompare(String(a.snapshotId)));
         const rows = all.slice(0, max);
-        return json({ game: 'poe2', count: rows.length, total: all.length, snapshots: rows });
+        return json({
+          game: 'poe2',
+          count: rows.length,
+          total: all.length,
+          snapshots: rows,
+          latestByCharacter: index.latestByCharacter || {}
+        });
       }
       const all = listSnapshots(cfg);
       const rows = all.slice(0, max).map((entry) => ({
@@ -230,10 +252,38 @@ export function registerLocalTools(server) {
         startedAt: entry.startedAt ?? null,
         finishedAt: entry.finishedAt ?? null,
         ok: entry.ok !== false,
+        characterName: entry.characterName ?? null,
+        accountName: entry.accountName ?? null,
+        league: entry.league ?? null,
         counts: entry.counts || null,
         errors: entry.errors || []
       }));
-      return json({ game: 'poe1', count: rows.length, total: all.length, snapshots: rows });
+      return json({
+        game: 'poe1',
+        count: rows.length,
+        total: all.length,
+        snapshots: rows,
+        latestByCharacter: latestByCharacter(cfg)
+      });
+    })
+  );
+
+  server.registerTool(
+    'characters_list',
+    {
+      title: 'Account characters (PoE1 account / PoE2 share-code dictionary)',
+      description:
+        'List every available character channel without touching the network. PoE1: all characters on the account from the ' +
+        'newest snapshot raw/characters.json plus per-character index channels. PoE2: every configured share-code role ' +
+        '(config.poe2.shareCodes dictionary + primary), with its latest snapshot id when one has been fetched. ' +
+        'Use the returned characterName with fetch_snapshot / pob_export / character.',
+      inputSchema: inputSchema({
+        game: gameSchema
+      })
+    },
+    safe(async ({ game } = {}) => {
+      const cfg = loadConfig();
+      return json(await listCharacters(cfg, { game: game === 'poe2' ? 'poe2' : 'poe1' }));
     })
   );
 
@@ -248,13 +298,17 @@ export function registerLocalTools(server) {
       inputSchema: inputSchema({
         game: gameSchema,
         snapshot: snapshotSchema,
+        characterName: z
+          .string()
+          .optional()
+          .describe('Character channel (see characters_list); default: latest snapshot / global latest'),
         includeItems: z.boolean().optional().describe('Include mod lines for equipped items (default false)')
       })
     },
     safe(async (args = {}) => {
       const cfg = loadConfig();
       if (args.game === 'poe2') {
-        const snap = await loadPoe2Snapshot(cfg, args.snapshot);
+        const snap = await loadPoe2Snapshot(cfg, args.snapshot, args.characterName);
         const summary = snap.summary || {};
         const withMods = args.includeItems === true;
         const equipment = (summary.equipment || []).map((item) => poe2ItemRow(item, withMods));
@@ -290,7 +344,7 @@ export function registerLocalTools(server) {
         });
       }
       const result = data.getCharacter(cfg, args);
-      return json({ game: 'poe1', ...result });
+      return json({ game: 'poe1', characterName: args.characterName || null, ...result });
     })
   );
 
@@ -508,6 +562,40 @@ export function registerLocalTools(server) {
   );
 
   server.registerTool(
+    'passives_raw',
+    {
+      title: 'Raw character passives payload (PoE1)',
+      description:
+        'PoE1 only: the raw get-passive-skills payload of a snapshot (hashes, hashes_ex, mastery_effects, skill_overrides, ' +
+        "jewel_data). Needed by tools that re-run PoB's own character import — the only code path that turns the API's " +
+        'relative cluster ids into PoB dynamic cluster node ids.',
+      inputSchema: inputSchema({
+        snapshot: snapshotSchema
+      })
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const snapshotId = args.snapshot && args.snapshot !== 'latest' ? args.snapshot : latestSnapshotId(cfg);
+      const file = path.join(snapshotRawDir(cfg, snapshotId), 'passives.json');
+      if (!fs.existsSync(file)) {
+        throw new Error(`passives.json not found for snapshot ${snapshotId}: ${file}`);
+      }
+      const jsonText = fs.readFileSync(file, 'utf8');
+      const payload = JSON.parse(jsonText);
+      return json({
+        game: 'poe1',
+        snapshotId,
+        path: file,
+        bytes: jsonText.length,
+        hashes: Array.isArray(payload.hashes) ? payload.hashes.length : 0,
+        hashesEx: Array.isArray(payload.hashes_ex) ? payload.hashes_ex : [],
+        jewelSocketCount: payload.jewel_data ? Object.keys(payload.jewel_data).length : 0,
+        json: jsonText
+      });
+    })
+  );
+
+  server.registerTool(
     'history',
     {
       title: 'History (PoE1 or PoE2)',
@@ -597,6 +685,33 @@ export function registerLocalTools(server) {
       }
       const result = await translate.translateTexts(cfg, texts || []);
       return json(result);
+    })
+  );
+
+  server.registerTool(
+    'wealth',
+    {
+      title: 'Liquid currency wealth summary (unbound vs account-bound)',
+      description:
+        'Summarize tradable unbound currency (Divine/Chaos/Exalted/GCP/etc.) separately from account-bound currency ' +
+        '(lockedToAccount=true) across all PoE1 stash tabs and MainInventory. Automatically falls back to the newest ' +
+        'stash-bearing snapshot when the latest snapshot is character-only.',
+      inputSchema: inputSchema({
+        game: gameSchema,
+        snapshot: snapshotSchema
+      })
+    },
+    safe(async ({ game, snapshot } = {}) => {
+      const g = game || 'poe1';
+      if (g === 'poe2') {
+        return json({
+          game: 'poe2',
+          supported: false,
+          note: 'PoE2 WeGame API does not expose stash tabs; currency wealth is PoE1-only.'
+        });
+      }
+      const cfg = loadConfig();
+      return json(getWealthSummary(cfg, { snapshot }));
     })
   );
 }
