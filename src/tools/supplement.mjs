@@ -77,9 +77,9 @@ export function registerSupplementTools(server) {
     {
       title: 'Save the character supplement',
       description:
-        'Upsert the side table for a character. Only the sections you pass are changed. Spectres and customMods are ' +
-        'merged into the PoB XML by pob_export; Animate Guardian gear is stored and returned but not written into the ' +
-        'XML yet (it needs its own <ItemSet> plus skillMinionItemSet on the gem).',
+        'Upsert the side table for a character. Only the sections you pass are changed. Spectres, customMods, config ' +
+        'inputs, extraTreeNodes and Animate Guardian gear are merged into the PoB XML by pob_export (the guardian as ' +
+        'its own <ItemSet> + skillMinionItemSet).',
       inputSchema: {
         game: gameSchema,
         characterName: characterSchema,
@@ -88,11 +88,19 @@ export function registerSupplementTools(server) {
         customMods: z
           .string()
           .optional()
-          .describe('Free-form PoB custom modifiers, one per line (merged as <Input name="customMods">)'),
+          .describe('Free-form PoB custom modifiers, one per line (merged as a <CustomModifierBlock> body inside <ConfigSet>; real newlines, never &#10;)'),
         configInputs: z
           .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
           .optional()
-          .describe('Extra PoB config inputs, e.g. {"enemyIsBoss":"Pinnacle","conditionStationary":true}')
+          .describe('Extra PoB config inputs, e.g. {"enemyIsBoss":"Pinnacle","conditionStationary":true}'),
+        extraTreeNodes: z
+          .array(z.number().int())
+          .optional()
+          .describe(
+            'Node ids to allocate in <Spec nodes> on export. Needed for cluster-jewel passives, whose PoB ids are ' +
+              'dynamic (65536 + per-instance hash): open the build in PoB, allocate them, save, diff <Spec nodes> and ' +
+              'store the added ids here. Pass [] to clear.'
+          )
       }
     },
     safe(async (args = {}) => {
@@ -100,15 +108,21 @@ export function registerSupplementTools(server) {
       const game = args.game || 'poe1';
       const characterName = args.characterName || characterNameForSnapshot(cfg, args.snapshot);
       if (!characterName) throw new Error('Cannot resolve the character name: pass characterName explicitly.');
-      if (args.entities === undefined && args.customMods === undefined && args.configInputs === undefined) {
-        throw new Error('Nothing to save: pass entities, customMods and/or configInputs.');
+      if (
+        args.entities === undefined &&
+        args.customMods === undefined &&
+        args.configInputs === undefined &&
+        args.extraTreeNodes === undefined
+      ) {
+        throw new Error('Nothing to save: pass entities, customMods, configInputs and/or extraTreeNodes.');
       }
       const saved = saveSupplement(cfg, {
         game,
         characterName,
         entities: args.entities,
         customMods: args.customMods,
-        configInputs: args.configInputs
+        configInputs: args.configInputs,
+        extraTreeNodes: args.extraTreeNodes
       });
       return json({
         ok: true,
@@ -119,7 +133,8 @@ export function registerSupplementTools(server) {
           animateGuardian: saved.entities.animateGuardian.length,
           grafts: saved.entities.grafts.length,
           customModLines: saved.customMods ? saved.customMods.split(/\r?\n/).filter(Boolean).length : 0,
-          configInputs: Object.keys(saved.configInputs).length
+          configInputs: Object.keys(saved.configInputs).length,
+          extraTreeNodes: saved.extraTreeNodes.length
         }
       });
     })

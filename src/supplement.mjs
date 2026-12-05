@@ -78,8 +78,22 @@ export function emptySupplement(game = 'poe1', characterName = null) {
     updatedAt: null,
     entities: emptyEntities(),
     customMods: '',
-    configInputs: {}
+    configInputs: {},
+    /** Extra node ids to allocate in <Spec nodes>: cluster-jewel passives whose
+     *  dynamic PoB ids the pipeline cannot derive (see applyExtraTreeNodesToXml). */
+    extraTreeNodes: []
   };
+}
+
+function normalizeExtraTreeNodes(input) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set();
+  for (const raw of input) {
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    seen.add(id);
+  }
+  return [...seen].sort((a, b) => a - b);
 }
 
 /** Character name of a snapshot (default: latest). */
@@ -101,7 +115,8 @@ export function loadSupplement(cfg, { game = 'poe1', characterName }) {
       characterName,
       entities: normalizeEntities(raw.entities),
       customMods: typeof raw.customMods === 'string' ? raw.customMods : '',
-      configInputs: normalizeConfigInputs(raw.configInputs)
+      configInputs: normalizeConfigInputs(raw.configInputs),
+      extraTreeNodes: normalizeExtraTreeNodes(raw.extraTreeNodes)
     };
   } catch {
     return emptySupplement(game, characterName);
@@ -111,7 +126,7 @@ export function loadSupplement(cfg, { game = 'poe1', characterName }) {
 /**
  * Upsert. Only the provided sections change; the rest keeps its stored value.
  */
-export function saveSupplement(cfg, { game = 'poe1', characterName, entities, customMods, configInputs }) {
+export function saveSupplement(cfg, { game = 'poe1', characterName, entities, customMods, configInputs, extraTreeNodes }) {
   if (!characterName) throw new Error('characterName is required (or omit it and pass a snapshot)');
   const existing = loadSupplement(cfg, { game, characterName });
   const next = {
@@ -121,7 +136,9 @@ export function saveSupplement(cfg, { game = 'poe1', characterName, entities, cu
     updatedAt: new Date().toISOString(),
     entities: entities === undefined ? existing.entities : normalizeEntities(entities),
     customMods: customMods === undefined ? existing.customMods : String(customMods ?? ''),
-    configInputs: configInputs === undefined ? existing.configInputs : normalizeConfigInputs(configInputs)
+    configInputs: configInputs === undefined ? existing.configInputs : normalizeConfigInputs(configInputs),
+    extraTreeNodes:
+      extraTreeNodes === undefined ? existing.extraTreeNodes : normalizeExtraTreeNodes(extraTreeNodes)
   };
   fs.mkdirSync(supplementsDir(cfg, game), { recursive: true });
   fs.writeFileSync(supplementFile(cfg, game, characterName), JSON.stringify(next, null, 2) + '\n');
@@ -201,6 +218,36 @@ function insertConfigSetChildren(xml, childLines) {
 
 function escapeRegex(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Allocate extra tree nodes.
+ *
+ * Cluster-jewel passives live at dynamic ids (`65536 + PoB's per-instance hash`)
+ * that the CN character API cannot express, and PoB only derives them from data
+ * the export pipeline does not carry. The side table therefore stores the exact
+ * ids PoB wrote for this build (open the build in PoB, allocate the cluster
+ * passives, save, diff `<Spec nodes>`), and this merge puts them back on export.
+ *
+ * Stale ids are harmless in isolation (PoB ignores unknown nodes) but they do
+ * pin the build to the cluster layout that was current when the ids were taken:
+ * clearing `extraTreeNodes` in the supplement is how you reset that.
+ */
+function applyExtraTreeNodesToXml(xml, ids) {
+  if (!ids.length) return { xml, added: 0 };
+  let added = 0;
+  const patched = xml.replace(
+    /(<Spec\b[^>]*?\bnodes=")([^"]*)(")/g,
+    (match, head, list, tail) => {
+      const current = new Set(list.split(',').filter(Boolean).map(Number));
+      const before = current.size;
+      for (const id of ids) current.add(id);
+      if (current.size === before) return match;
+      added = Math.max(added, current.size - before);
+      return `${head}${[...current].sort((a, b) => a - b).join(',')}${tail}`;
+    }
+  );
+  return { xml: patched, added };
 }
 
 /**
@@ -320,7 +367,8 @@ export function applySupplementToXml(xml, supplement) {
     spectresTotal: 0,
     customMods: false,
     configInputs: 0,
-    animateGuardian: { items: 0, itemSet: null }
+    animateGuardian: { items: 0, itemSet: null },
+    extraTreeNodes: 0
   };
   const skipped = [];
 
@@ -388,6 +436,11 @@ export function applySupplementToXml(xml, supplement) {
   out = guardian.xml;
   applied.animateGuardian = guardian.applied;
   if (guardian.skipped) skipped.push(guardian.skipped);
+
+  // 4) Extra tree nodes (cluster-jewel passives with PoB-assigned dynamic ids).
+  const extra = applyExtraTreeNodesToXml(out, normalizeExtraTreeNodes(supplement?.extraTreeNodes));
+  out = extra.xml;
+  applied.extraTreeNodes = extra.added;
 
   return { xml: out, applied, skipped };
 }
