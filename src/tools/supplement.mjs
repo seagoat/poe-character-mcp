@@ -1,6 +1,8 @@
 // Supplementary character facts that the CN/WeGame API cannot return:
 // spectres, Animate Guardian gear, grafts/mercenaries and hand-written mods.
 // Stored per (game, characterName) and merged into the PoB XML on export.
+import fs from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
 import { loadConfig } from '../config.mjs';
 import {
@@ -10,6 +12,28 @@ import {
   supplementFile
 } from '../supplement.mjs';
 import { json, safe } from './util.mjs';
+
+/** Node ids in every <Spec nodes="..."> of a PoB XML. */
+function readSpecNodeIds(xml) {
+  const ids = new Set();
+  for (const match of xml.matchAll(/<Spec\b[^>]*?\bnodes="([^"]*)"/g)) {
+    for (const part of match[1].split(',')) {
+      const id = Number(part);
+      if (Number.isInteger(id) && id > 0) ids.add(id);
+    }
+  }
+  return ids;
+}
+
+/** PoB's builds folder, from the pipeline config (`pobBuildsDir`). */
+function pobBuildsDir(cfg) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(cfg.pipelineRoot, 'config.json'), 'utf8'));
+    return typeof raw.pobBuildsDir === 'string' ? raw.pobBuildsDir : null;
+  } catch {
+    return null;
+  }
+}
 
 const gameSchema = z.enum(['poe1', 'poe2']).optional().describe('Game: poe1 (default) or poe2');
 
@@ -136,6 +160,78 @@ export function registerSupplementTools(server) {
           configInputs: Object.keys(saved.configInputs).length,
           extraTreeNodes: saved.extraTreeNodes.length
         }
+      });
+    })
+  );
+
+  server.registerTool(
+    'pob_capture_cluster_nodes',
+    {
+      title: 'Capture PoB-assigned cluster node ids into the supplement',
+      description:
+        'Cluster-jewel passives live at dynamic ids (65536 + a per-instance hash PoB computes at load), which neither the ' +
+        'CN character API nor pob_export can produce, so PoB drops them. Workflow: pob_export, open the build in PoB ' +
+        '(it allocates them), save, then call this tool — it diffs <Spec nodes> between the PoB file and our export, keeps ' +
+        'the cluster ids (>= 65536) and stores them as extraTreeNodes so every later export allocates them automatically.',
+      inputSchema: {
+        game: gameSchema,
+        characterName: characterSchema,
+        snapshot: z.string().optional().describe('Snapshot used to resolve the character name (default: latest)'),
+        pobXmlPath: z
+          .string()
+          .optional()
+          .describe('Path of the PoB-saved build; default = <pipeline config pobBuildsDir>/<character>.xml'),
+        replace: z
+          .boolean()
+          .optional()
+          .describe('Replace extraTreeNodes instead of merging (use right after changing cluster jewels)')
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const game = args.game || 'poe1';
+      const characterName = args.characterName || characterNameForSnapshot(cfg, args.snapshot);
+      if (!characterName) throw new Error('Cannot resolve the character name: pass characterName explicitly.');
+
+      const exportPath = path.join(cfg.pipelineRoot, 'pob', `${characterName}.xml`);
+      if (!fs.existsSync(exportPath)) {
+        throw new Error(`pob_export 产物不存在：${exportPath}（先跑一次 pob_export）`);
+      }
+      const buildsDir = pobBuildsDir(cfg);
+      const pobPath = args.pobXmlPath || (buildsDir ? path.join(buildsDir, `${characterName}.xml`) : null);
+      if (!pobPath) throw new Error('无法定位 PoB 保存的文件：传 pobXmlPath，或在 pipeline config.json 配 pobBuildsDir');
+      if (!fs.existsSync(pobPath)) throw new Error(`PoB 文件不存在：${pobPath}`);
+
+      const exportIds = readSpecNodeIds(fs.readFileSync(exportPath, 'utf8'));
+      const pobIds = readSpecNodeIds(fs.readFileSync(pobPath, 'utf8'));
+      const clusterIds = [...pobIds].filter((id) => id >= 65536).sort((a, b) => a - b);
+      const added = clusterIds.filter((id) => !exportIds.has(id));
+
+      if (clusterIds.length === 0) {
+        return json({
+          ok: false,
+          reason: 'PoB 文件里没有任何星团节点（>= 65536）：先在 PoB 里点亮星团被动并保存',
+          exportPath,
+          pobPath
+        });
+      }
+
+      const existing = loadSupplement(cfg, { game, characterName });
+      const extraTreeNodes = args.replace
+        ? clusterIds
+        : [...new Set([...(existing.extraTreeNodes || []), ...clusterIds])].sort((a, b) => a - b);
+      const saved = saveSupplement(cfg, { game, characterName, extraTreeNodes });
+
+      return json({
+        ok: true,
+        game,
+        characterName,
+        added,
+        extraTreeNodes: saved.extraTreeNodes,
+        replaced: Boolean(args.replace),
+        exportPath,
+        pobPath,
+        file: supplementFile(cfg, game, characterName)
       });
     })
   );
