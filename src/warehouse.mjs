@@ -25,7 +25,8 @@ export function warehouseSchema() {
       events: ['snapshotId', 'time', 'event', 'itemKey', 'typeLine', 'rarity', 'ilvl', 'fromJson', 'toJson', 'delta'],
       prices: ['time', 'league', 'itemKey', 'typeLine', 'source', 'amount', 'currency'],
       skills: ['snapshotId', 'time', 'characterName', 'slot', 'gemName', 'typeLine', 'isSupport', 'level', 'quality', 'corrupted'],
-      passives: ['snapshotId', 'time', 'characterName', 'nodeId', 'name', 'kind', 'masteryEffect']
+      passives: ['snapshotId', 'time', 'characterName', 'nodeId', 'name', 'kind', 'masteryEffect'],
+      wealth: ['snapshotId', 'time', 'characterName', 'typeLine', 'quantity', 'bound']
     },
     notes: [
       'SELECT / WITH only; one statement; comments are rejected.',
@@ -36,6 +37,7 @@ export function warehouseSchema() {
       'skills = socketed gems per snapshot (one row per gem: slot, gemName, level, quality, isSupport).',
       'passives = allocated passive nodes per snapshot (nodeId, name, kind = normal/notable/keystone/jewelSocket/mastery, masteryEffect).',
       'Both skills and passives are filled by the history_ingest action tool (schema 3); older snapshots stay empty until ingested.',
+      'wealth = per-snapshot currency holdings (one row per typeLine + binding state); snapshots captured with -NoStash are skipped, so a wealth curve never shows a fake drop.',
       'prices is reserved for future valuation features.'
     ]
   };
@@ -101,13 +103,14 @@ export function warehouseStatus(cfg) {
     prices: 0,
     skills: 0,
     passives: 0,
+    wealth: 0,
     lastUpdate: null,
     ok: Boolean(dbStat)
   };
   if (!dbStat) return out;
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
-    for (const table of ['items', 'events', 'characters', 'snapshots', 'prices', 'skills', 'passives']) {
+    for (const table of ['items', 'events', 'characters', 'snapshots', 'prices', 'skills', 'passives', 'wealth']) {
       try {
         const row = db.prepare('SELECT COUNT(*) AS n FROM ' + table).get();
         out[table] = row && typeof row.n === 'number' ? row.n : Number(row && row.n) || 0;

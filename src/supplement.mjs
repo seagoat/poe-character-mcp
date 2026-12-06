@@ -21,7 +21,9 @@
 //   * grafts / mercenary are stored and returned only: PoB has no equivalent.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { resolveSnapshot } from './data.mjs';
+import { dataDir, readSummary, snapshotRawDir } from './paths.mjs';
 
 export const SUPPLEMENT_SCHEMA = 1;
 const MAX_SPECTRES = 10;
@@ -37,6 +39,89 @@ export function supplementsDir(cfg, game = 'poe1') {
 
 export function supplementFile(cfg, game, characterName) {
   return path.join(supplementsDir(cfg, game), slug(characterName) + '.json');
+}
+
+// --- Revision log -----------------------------------------------------------
+// The side table itself is a single live file per character (it is current state,
+// not history). Manual facts still change between fetches (guardian gear swapped,
+// spectres retuned), and the cloud payload cannot reconstruct them afterwards, so
+// every save appends a revision line. This is what makes "when did the manual
+// data change" answerable and keeps each snapshot's export reproducible.
+export function supplementHistoryFile(cfg) {
+  return path.join(dataDir(cfg), 'history', 'supplement.jsonl');
+}
+
+function supplementHash(supplement) {
+  const { updatedAt, ...rest } = supplement || {};
+  return crypto.createHash('sha256').update(JSON.stringify(rest)).digest('hex');
+}
+
+function readRevisionRows(cfg) {
+  const file = supplementHistoryFile(cfg);
+  if (!fs.existsSync(file)) return [];
+  const rows = [];
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const row = JSON.parse(line);
+      if (row && typeof row === 'object') rows.push(row);
+    } catch {
+      // ignore a torn tail line
+    }
+  }
+  return rows;
+}
+
+/** Append a revision line unless it is byte-identical to the previous one. */
+export function appendSupplementRevision(cfg, supplement) {
+  const hash = supplementHash(supplement);
+  try {
+    const rows = readRevisionRows(cfg);
+    const last = rows.length > 0 ? rows[rows.length - 1] : null;
+    if (last && last.hash === hash) return { hash, appended: false, revisions: rows.length };
+    const file = supplementHistoryFile(cfg);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const payload = { ...supplement, hash };
+    fs.appendFileSync(file, JSON.stringify(payload) + '\n', 'utf8');
+    return { hash, appended: true, revisions: rows.length + 1 };
+  } catch (error) {
+    return { hash, appended: false, error: error.message };
+  }
+}
+
+export function readSupplementRevisions(cfg, { characterName, limit = 20 } = {}) {
+  const wanted = characterName ? slug(characterName) : null;
+  const rows = readRevisionRows(cfg).filter(
+    (row) => !wanted || slug(row.characterName || '') === wanted
+  );
+  const capped = Math.max(1, Math.min(500, Number(limit) || 20));
+  return rows.slice(-capped).reverse();
+}
+
+/**
+ * Copy the current side table into a snapshot's raw dir so that snapshot is
+ * self-contained: re-exporting it later uses the facts that were current when it
+ * was captured, not today's.
+ */
+export function archiveSupplementForSnapshot(cfg, snapshotId, { game = 'poe1' } = {}) {
+  try {
+    const summary = readSummary(cfg, snapshotId);
+    const characterName = summary && summary.character ? summary.character.name : null;
+    if (!characterName) return { ok: false, error: 'character name unknown for ' + snapshotId };
+    const file = supplementFile(cfg, game, characterName);
+    if (!fs.existsSync(file)) return { ok: true, written: false, reason: 'no supplement stored' };
+    const rawDir = snapshotRawDir(cfg, snapshotId);
+    if (!fs.existsSync(rawDir)) {
+      return { ok: false, error: 'raw dir missing (snapshot compressed?)' };
+    }
+    const supplement = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const hash = supplementHash(supplement);
+    const target = path.join(rawDir, 'supplement.json');
+    fs.writeFileSync(target, JSON.stringify({ ...supplement, hash }, null, 2) + '\n', 'utf8');
+    return { ok: true, written: true, path: target, hash };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
 }
 
 function emptyEntities() {
@@ -142,6 +227,7 @@ export function saveSupplement(cfg, { game = 'poe1', characterName, entities, cu
   };
   fs.mkdirSync(supplementsDir(cfg, game), { recursive: true });
   fs.writeFileSync(supplementFile(cfg, game, characterName), JSON.stringify(next, null, 2) + '\n');
+  appendSupplementRevision(cfg, next);
   return next;
 }
 

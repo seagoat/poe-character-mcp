@@ -9,7 +9,9 @@ import {
   loadSupplement,
   saveSupplement,
   characterNameForSnapshot,
-  supplementFile
+  supplementFile,
+  supplementHistoryFile,
+  readSupplementRevisions
 } from '../supplement.mjs';
 import { json, safe } from './util.mjs';
 
@@ -160,6 +162,54 @@ export function registerSupplementTools(server) {
           configInputs: Object.keys(saved.configInputs).length,
           extraTreeNodes: saved.extraTreeNodes.length
         }
+      });
+    })
+  );
+
+  server.registerTool(
+    'character_supplement_history',
+    {
+      title: 'List saved supplement revisions',
+      description:
+        'The ground-truth entry for a snapshot history: manual facts the cloud API cannot return (spectres, Animate ' +
+        'Guardian gear, grafts, custom modifiers, extraTreeNodes) are stored as one live file per character, and every ' +
+        'save appends a revision (time, hash, counts, full payload). Use this to see when the manual data changed and to ' +
+        'restore an earlier version.',
+      inputSchema: {
+        game: gameSchema,
+        characterName: characterSchema,
+        snapshot: z.string().optional().describe('Snapshot used to resolve the character name (default: latest)'),
+        limit: z.number().int().min(1).max(200).optional().describe('Revisions to return, newest first (default 20)'),
+        hash: z.string().optional().describe('Return the full payload of this revision hash'),
+        includePayload: z.boolean().optional().describe('Include the full payload of every returned revision')
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const game = args.game || 'poe1';
+      const characterName = args.characterName || characterNameForSnapshot(cfg, args.snapshot);
+      const revisions = readSupplementRevisions(cfg, { characterName, limit: args.limit ?? 20 });
+      const rows = revisions.map((revision) => ({
+        updatedAt: revision.updatedAt ?? null,
+        hash: revision.hash ?? null,
+        spectres: Array.isArray(revision.entities?.spectres) ? revision.entities.spectres.length : 0,
+        animateGuardian: Array.isArray(revision.entities?.animateGuardian)
+          ? revision.entities.animateGuardian.length
+          : 0,
+        grafts: Array.isArray(revision.entities?.grafts) ? revision.entities.grafts.length : 0,
+        customMods: typeof revision.customMods === 'string' && revision.customMods
+          ? revision.customMods.split(/\r?\n/).filter(Boolean).length
+          : 0,
+        extraTreeNodes: Array.isArray(revision.extraTreeNodes) ? revision.extraTreeNodes.length : 0,
+        payload: args.includePayload || (args.hash && revision.hash === args.hash) ? revision : undefined
+      }));
+      return json({
+        ok: true,
+        game,
+        characterName,
+        file: supplementHistoryFile(cfg),
+        count: rows.length,
+        rows
       });
     })
   );

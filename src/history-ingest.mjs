@@ -17,12 +17,15 @@ import {
   listSnapshots,
   readNormalizedItems,
   readRawJson,
-  readSummary
+  readSummary,
+  snapshotDir
 } from './paths.mjs';
+import { computeWealthFromSnapshotDir } from './wealth.mjs';
 
 const STREAMS = {
   skills: 'skills.jsonl',
-  passives: 'passives.jsonl'
+  passives: 'passives.jsonl',
+  wealth: 'wealth.jsonl'
 };
 
 export function historyWarehouseDir(cfg) {
@@ -87,8 +90,7 @@ function skillRows({ snapshotId, time, characterName, items }) {
   return rows;
 }
 
-async function passiveRows({ cfg, snapshotId, time, characterName }) {
-  let raw = null;
+async function passiveRows({ cfg, snapshotId, time, characterName }) {  let raw = null;
   try {
     raw = readRawJson(cfg, snapshotId, 'passives');
   } catch {
@@ -123,6 +125,35 @@ async function passiveRows({ cfg, snapshotId, time, characterName }) {
       masteryEffect: masteryEffect == null ? null : Number(masteryEffect)
     };
   });
+  return { rows, skipped: null };
+}
+
+/**
+ * Currency holdings for one snapshot, straight from the raw stash so the CN
+ * `lockedToAccount` flag survives (it separates tradable from account-bound orbs).
+ * Snapshots captured with -NoStash have no holdings to record; they are skipped
+ * instead of writing an inventory-only row that would look like a wealth crash.
+ */
+function wealthRows({ cfg, snapshotId, time, characterName }) {
+  const dir = snapshotDir(cfg, snapshotId);
+  const wealth = computeWealthFromSnapshotDir(dir, {
+    snapshotId,
+    generatedAt: time,
+    characterName
+  });
+  if (!wealth || !wealth.stashTabCount) {
+    return { rows: [], skipped: 'no stash tabs (noStash fetch)' };
+  }
+  const rows = [];
+  const push = (map, bound) => {
+    for (const [typeLine, quantity] of Object.entries(map || {})) {
+      const qty = Number(quantity);
+      if (!Number.isFinite(qty) || qty <= 0) continue;
+      rows.push({ snapshotId, time, characterName, typeLine, quantity: qty, bound: bound ? 1 : 0 });
+    }
+  };
+  push(wealth.allUnboundCurrency, false);
+  push(wealth.allBoundCurrency, true);
   return { rows, skipped: null };
 }
 
@@ -181,6 +212,7 @@ export async function ingestCharacterHistory(cfg, options = {}) {
   fs.mkdirSync(dir, { recursive: true });
   const doneSkills = readStreamIds(dir, 'skills');
   const donePassives = readStreamIds(dir, 'passives');
+  const doneWealth = readStreamIds(dir, 'wealth');
   const only = Array.isArray(options.snapshots) && options.snapshots.length > 0
     ? new Set(options.snapshots.map(String))
     : null;
@@ -195,7 +227,8 @@ export async function ingestCharacterHistory(cfg, options = {}) {
     const snapshotId = String(entry.snapshotId);
     const needSkills = !doneSkills.has(snapshotId);
     const needPassives = !donePassives.has(snapshotId);
-    if (!needSkills && !needPassives) continue;
+    const needWealth = !doneWealth.has(snapshotId);
+    if (!needSkills && !needPassives && !needWealth) continue;
 
     const summary = readSummary(cfg, snapshotId);
     if (!summary) {
@@ -206,6 +239,7 @@ export async function ingestCharacterHistory(cfg, options = {}) {
     const characterName = (summary.character && summary.character.name) || null;
     let skillsWritten = 0;
     let passiveWritten = 0;
+    let wealthWritten = 0;
 
     if (needSkills) {
       let items = [];
@@ -238,8 +272,16 @@ export async function ingestCharacterHistory(cfg, options = {}) {
         donePassives.add(snapshotId);
       }
     }
-    if (skillsWritten || passiveWritten) {
-      ingested.push({ snapshotId, characterName, skills: skillsWritten, passives: passiveWritten });
+    if (needWealth) {
+      const { rows, skipped: reason } = wealthRows({ cfg, snapshotId, time, characterName });
+      if (reason) skipped.push({ snapshotId, reason });
+      else {
+        wealthWritten = appendRows(dir, 'wealth', rows);
+        doneWealth.add(snapshotId);
+      }
+    }
+    if (skillsWritten || passiveWritten || wealthWritten) {
+      ingested.push({ snapshotId, characterName, skills: skillsWritten, passives: passiveWritten, wealth: wealthWritten });
     }
   }
 
@@ -251,7 +293,8 @@ export async function ingestCharacterHistory(cfg, options = {}) {
     skipped,
     rows: {
       skills: ingested.reduce((sum, entry) => sum + entry.skills, 0),
-      passives: ingested.reduce((sum, entry) => sum + entry.passives, 0)
+      passives: ingested.reduce((sum, entry) => sum + entry.passives, 0),
+      wealth: ingested.reduce((sum, entry) => sum + entry.wealth, 0)
     },
     db
   };
