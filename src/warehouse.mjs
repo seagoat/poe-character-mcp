@@ -23,7 +23,9 @@ export function warehouseSchema() {
       characters: ['snapshotId', 'time', 'characterName', 'level', 'className', 'league', 'gold', 'equipmentKeysJson'],
       items: ['snapshotId', 'time', 'itemKey', 'locationKind', 'slot', 'inventoryId', 'tabIndex', 'tabName', 'rarity', 'typeLine', 'name', 'ilvl', 'corrupted', 'links', 'stackSize', 'modsTextJson', 'x', 'y', 'w', 'h'],
       events: ['snapshotId', 'time', 'event', 'itemKey', 'typeLine', 'rarity', 'ilvl', 'fromJson', 'toJson', 'delta'],
-      prices: ['time', 'league', 'itemKey', 'typeLine', 'source', 'amount', 'currency']
+      prices: ['time', 'league', 'itemKey', 'typeLine', 'source', 'amount', 'currency'],
+      skills: ['snapshotId', 'time', 'characterName', 'slot', 'gemName', 'typeLine', 'isSupport', 'level', 'quality', 'corrupted'],
+      passives: ['snapshotId', 'time', 'characterName', 'nodeId', 'name', 'kind', 'masteryEffect']
     },
     notes: [
       'SELECT / WITH only; one statement; comments are rejected.',
@@ -31,6 +33,9 @@ export function warehouseSchema() {
       'items.x/y = top-left grid cell, items.w/h = footprint in cells (warehouse schema 2; NULL when the snapshot raw data was compressed/unavailable).',
       'stash items use the tab grid (12 columns normal, 24 quad); special tabs (currency/essence/...) use their layout coordinates.',
       'events is empty until an item appears/moves/disappears between snapshots.',
+      'skills = socketed gems per snapshot (one row per gem: slot, gemName, level, quality, isSupport).',
+      'passives = allocated passive nodes per snapshot (nodeId, name, kind = normal/notable/keystone/jewelSocket/mastery, masteryEffect).',
+      'Both skills and passives are filled by the history_ingest action tool (schema 3); older snapshots stay empty until ingested.',
       'prices is reserved for future valuation features.'
     ]
   };
@@ -94,13 +99,15 @@ export function warehouseStatus(cfg) {
     characters: 0,
     snapshots: 0,
     prices: 0,
+    skills: 0,
+    passives: 0,
     lastUpdate: null,
     ok: Boolean(dbStat)
   };
   if (!dbStat) return out;
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
-    for (const table of ['items', 'events', 'characters', 'snapshots', 'prices']) {
+    for (const table of ['items', 'events', 'characters', 'snapshots', 'prices', 'skills', 'passives']) {
       try {
         const row = db.prepare('SELECT COUNT(*) AS n FROM ' + table).get();
         out[table] = row && typeof row.n === 'number' ? row.n : Number(row && row.n) || 0;
