@@ -562,6 +562,52 @@ export function registerLocalTools(server) {
   );
 
   server.registerTool(
+    'liquid_currency',
+    {
+      title: 'Liquid currency history (unbound Divine / Chaos per snapshot)',
+      description:
+        'PoE1 only. Simple net-worth tracking: how many UNBOUND Divine (神圣石) and Chaos (混沌石) orbs each snapshot held, ' +
+        'read from the warehouse `wealth` table (filled by history_ingest). Deliberately narrow — no other items or ' +
+        'currencies are valued here. A full real-time net-worth interface (every item priced) is reserved for later; ' +
+        'D<->C conversion belongs to poe-trade-mcp, which reads the live rate at query time, so no rate is stored here.',
+      inputSchema: inputSchema({
+        snapshot: z
+          .string()
+          .optional()
+          .describe('Only this snapshot id (default: every snapshot, newest first)'),
+        limit: z.number().int().min(1).max(200).optional().describe('Max rows (default 20)')
+      })
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const limit = Math.max(1, Math.min(200, Number(args.limit) || 20));
+      let filter = '';
+      if (args.snapshot && args.snapshot !== 'latest') {
+        if (!/^[0-9]{8}-[0-9]{6}$/.test(String(args.snapshot))) {
+          throw new Error('Invalid snapshot id: ' + args.snapshot);
+        }
+        filter = " AND snapshotId = '" + args.snapshot + "'";
+      }
+      const sql =
+        'SELECT snapshotId, time, ' +
+        "SUM(CASE WHEN typeLine = '神圣石' THEN quantity ELSE 0 END) AS divine, " +
+        "SUM(CASE WHEN typeLine = '混沌石' THEN quantity ELSE 0 END) AS chaos " +
+        'FROM wealth WHERE bound = 0' +
+        filter +
+        ' GROUP BY snapshotId, time ORDER BY snapshotId DESC';
+      const result = queryWarehouse(cfg, { sql, limit });
+      return json({
+        game: 'poe1',
+        count: result.returned,
+        rows: result.rows,
+        note:
+          '只统计非绑定神圣石/混沌石数量（每快照一行）。其余物品与通货的估值、以及完整实时身家接口为后续开发；' +
+          'D↔C 汇率不落库，由 poe-trade-mcp 在查询时实时读取。'
+      });
+    })
+  );
+
+  server.registerTool(
     'passives_raw',
     {
       title: 'Raw character passives payload (PoE1)',
