@@ -608,6 +608,47 @@ export function registerLocalTools(server) {
   );
 
   server.registerTool(
+    'character_timeline',
+    {
+      title: 'Snapshot timeline with deltas (PoE1)',
+      description:
+        'PoE1 only: recent snapshots of one character from the warehouse, each with level, passive nodes, socketed gem ' +
+        'count, unbound Divine/Chaos, plus a one-line delta versus the previous snapshot (gear slots swapped, nodes, gems, ' +
+        'currency). Answers "最近有什么变化" instantly — pure local SQL, no PoB, no network.',
+      inputSchema: inputSchema({
+        characterName: z.string().optional().describe('Character name; default = the active/latest character'),
+        limit: z.number().int().min(2).max(60).optional().describe('Snapshots to return, newest first (default 10)')
+      })
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const { characterTimeline } = await import('../history-report.mjs');
+      return json(characterTimeline(cfg, args));
+    })
+  );
+
+  server.registerTool(
+    'character_diff',
+    {
+      title: 'Diff two snapshots: gear / passives / gems / currency (PoE1)',
+      description:
+        'PoE1 only: compare two snapshots of a character from the warehouse — equipment slot swaps (name + ilvl/links), ' +
+        'passive nodes added/removed, mastery selection changes, socketed gem level/quality changes, and currency deltas ' +
+        '(unbound vs account-bound). Defaults to latest vs the previous snapshot.',
+      inputSchema: inputSchema({
+        characterName: z.string().optional().describe('Character name; default = the active/latest character'),
+        from: z.string().optional().describe('Older snapshot id (default: second newest)'),
+        to: z.string().optional().describe('Newer snapshot id (default: newest)')
+      })
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const { characterDiff } = await import('../history-report.mjs');
+      return json(characterDiff(cfg, args));
+    })
+  );
+
+  server.registerTool(
     'passives_raw',
     {
       title: 'Raw character passives payload (PoE1)',
