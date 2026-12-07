@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Local MCP server for Path of Exile Tencent CN character data: PoE1 (poe.game.qq.com pipeline) and PoE2 (WeGame companion API), local history, item/stash/passive queries, warehouse SQL, fetch/report/PoB actions",
-  "main": "src/index.mjs",
+  "main": "release/dist/index.mjs",
   "bin": {
-    "poe-character-mcp": "src/index.mjs"
+    "poe-character-mcp": "release/dist/index.mjs"
   },
   "scripts": {
     "start": "node src/index.mjs",
@@ -29,5 +29,8 @@
     "onlyBuiltDependencies": [
       "esbuild"
     ]
-  }
+  },
+  "files": [
+    "release"
+  ]
 }
