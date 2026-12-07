@@ -4,6 +4,7 @@
 // keeps the POESESSID in <pipelineRoot>/session.txt and this server never
 // returns it to clients.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -81,12 +82,30 @@ function envOverrides() {
   return out;
 }
 
+/**
+ * Values from the shared copilot home config ($POE_COPILOT_HOME/config.json,
+ * default ~/.poe-copilot/config.json) written by poe-copilot scripts/setup.mjs.
+ * Precedence: DEFAULTS < home config < this package's config.json < env.
+ */
+function homeOverrides() {
+  const homeDir = process.env.POE_COPILOT_HOME || path.join(os.homedir(), '.poe-copilot');
+  const home = readJsonIfPresent(path.join(homeDir, 'config.json')) || {};
+  const out = {};
+  if (typeof home.pipelineRoot === 'string' && home.pipelineRoot) out.pipelineRoot = home.pipelineRoot;
+  if (typeof home.treeDataDir === 'string' && home.treeDataDir) out.treeDataDir = home.treeDataDir;
+  if (typeof home.translateZhDir === 'string' && home.translateZhDir) out.translationCsvDir = home.translateZhDir;
+  if (typeof home.dataDir === 'string' && home.dataDir) out.cacheDir = path.join(home.dataDir, 'character-mcp-cache');
+  if (home.poe2 && typeof home.poe2 === 'object' && !Array.isArray(home.poe2)) out.poe2 = home.poe2;
+  return out;
+}
+
 let cached = null;
 
 export function loadConfig({ reload = false } = {}) {
   if (cached && !reload) return cached;
   const fileConfig = readJsonIfPresent(path.join(ROOT, 'config.json')) || {};
-  const cfg = { ...DEFAULTS, ...fileConfig, ...envOverrides() };
+  const homeConf = homeOverrides();
+  const cfg = { ...DEFAULTS, ...homeConf, ...fileConfig, ...envOverrides() };
   cfg.pipelineRoot = path.resolve(String(cfg.pipelineRoot));
   cfg.cacheDir = path.resolve(ROOT, String(cfg.cacheDir));
   cfg.treeDataDir = String(cfg.treeDataDir);
@@ -95,7 +114,7 @@ export function loadConfig({ reload = false } = {}) {
   cfg.actionTimeoutMs = Math.max(1000, Number(cfg.actionTimeoutMs) || 240000);
   cfg.htmlServerPort = Math.max(0, Math.min(65535, Number(cfg.htmlServerPort) || 5862));
   // Merge the PoE2 block field-by-field so config.json may override one field.
-  cfg.poe2 = { ...DEFAULTS.poe2, ...(fileConfig.poe2 || {}), ...((envOverrides().poe2) || {}) };
+  cfg.poe2 = { ...DEFAULTS.poe2, ...(homeConf.poe2 || {}), ...(fileConfig.poe2 || {}), ...((envOverrides().poe2) || {}) };
   cfg.poe2.root = path.resolve(String(cfg.poe2.root));
   cfg.poe2.treeDataDir = String(cfg.poe2.treeDataDir);
   cfg.poe2.fetchDelayMs = Math.max(0, Math.min(5000, Number(cfg.poe2.fetchDelayMs) || 300));
