@@ -158,7 +158,7 @@ function wealthRows({ cfg, snapshotId, time, characterName }) {
 }
 
 /** Run the Python importer so the appended JSONL lands in SQLite. */
-function runDbImport(cfg) {
+export function runDbImport(cfg) {
   const script = path.join(cfg.pipelineRoot, 'tools', 'warehouse_db.py');
   if (!fs.existsSync(script)) {
     return Promise.resolve({ ok: false, error: 'warehouse_db.py not found: ' + script });

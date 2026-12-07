@@ -73,6 +73,16 @@ export function characterTimeline(cfg, { characterName, limit = 10 } = {}) {
       limit: MAX_ROWS
     }).rows.map((row) => [row.snapshotId, row.n])
   );
+  // Cached PoB samples (schema 5): present only for snapshots a host has actually
+  // calculated. Missing samples stay null — a curve must not invent zeros.
+  const metrics = new Map(
+    queryWarehouse(cfg, {
+      sql:
+        'SELECT snapshotId, dps, dpsSource, ehp, life, energyShield, physMaxHit, fireRes, coldRes, lightRes, ' +
+        `chaosRes, pobVersion, source FROM metrics WHERE snapshotId IN (${idList})`,
+      limit: MAX_ROWS
+    }).rows.map((row) => [row.snapshotId, row])
+  );
   const divine = new Map();
   const chaos = new Map();
   const wealthRows = queryWarehouse(cfg, {
@@ -96,6 +106,7 @@ export function characterTimeline(cfg, { characterName, limit = 10 } = {}) {
     gems: gems.get(row.snapshotId) ?? 0,
     divine: divine.has(row.snapshotId) ? divine.get(row.snapshotId) : null,
     chaos: chaos.has(row.snapshotId) ? chaos.get(row.snapshotId) : null,
+    metrics: metrics.get(row.snapshotId) ?? null,
     gearKeys: parseKeys(row.equipmentKeysJson)
   }));
 
@@ -133,6 +144,9 @@ export function characterTimeline(cfg, { characterName, limit = 10 } = {}) {
     lines.push(
       `- ${row.snapshotId} ${row.time ?? ''} Lv${row.level ?? '?'} · 天赋 ${row.passiveNodes ?? '?'} · 宝石 ${row.gems}` +
         (row.divine == null ? '' : ` · 非绑定 ${fmt(row.divine)}D/${fmt(row.chaos)}C`) +
+        (row.metrics && row.metrics.dps != null
+          ? ` · DPS ${fmt(row.metrics.dps)} / EHP ${fmt(row.metrics.ehp)}`
+          : '') +
         (bits.length ? `  ← 变化：${bits.join('，')}` : '  ← 无变化')
     );
   }

@@ -608,6 +608,37 @@ export function registerLocalTools(server) {
   );
 
   server.registerTool(
+    'pob_metrics_history',
+    {
+      title: 'Cached PoB calculation samples (PoE1)',
+      description:
+        'PoE1 only: cached PoB result samples per snapshot (DPS / EHP / life / ES / physical MaxHit / resistances), recorded ' +
+        'whenever a host ran a real calculation (pob_metrics_record). Missing snapshots simply have no row — they were never ' +
+        'calculated, so a curve must not treat them as zero.',
+      inputSchema: inputSchema({
+        characterName: z.string().optional().describe('Character name; default = all characters'),
+        limit: z.number().int().min(1).max(200).optional().describe('Max rows (default 50)')
+      })
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const limit = Math.max(1, Math.min(200, Number(args.limit) || 50));
+      const filter = args.characterName
+        ? " WHERE characterName = '" + String(args.characterName).replace(/'/g, "''") + "'"
+        : '';
+      const result = queryWarehouse(cfg, {
+        sql:
+          'SELECT snapshotId, time, characterName, source, pobVersion, dps, dpsSource, ehp, life, energyShield, ' +
+          'physMaxHit, fireRes, coldRes, lightRes, chaosRes, recordedAt FROM metrics' +
+          filter +
+          ' ORDER BY snapshotId DESC',
+        limit
+      });
+      return json({ ok: true, count: result.returned, rows: result.rows });
+    })
+  );
+
+  server.registerTool(
     'character_timeline',
     {
       title: 'Snapshot timeline with deltas (PoE1)',
