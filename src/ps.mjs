@@ -3,7 +3,9 @@
 // which returns the tail plus the fields detected in the log. Secrets never
 // appear here: session.txt is read by the pipeline itself.
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
+import { readSummary } from './paths.mjs';
 
 export function decodePowerShell(buffer) {
   const utf8 = buffer.toString('utf8');
@@ -128,14 +130,26 @@ function collectCounts(text) {
   return out;
 }
 
-export async function fetchSnapshot(cfg, { noStash = false } = {}) {
+export async function fetchSnapshot(cfg, { noStash = false, characterName } = {}) {
   const args = ['fetch'];
   if (noStash) args.push('-NoStash');
+  if (characterName) args.push('-CharacterName', String(characterName));
   const run = await runPipeline(cfg, args);
   const snapshotId =
     match(run.output, /fetch done snapshot=([0-9]{8}-[0-9]{6})/i) ||
     match(run.output, /Snapshot saved:.*[\\/]([0-9]{8}-[0-9]{6})/i) ||
     match(run.output, /Snapshot:\s*([0-9]{8}-[0-9]{6})/i);
+  // Fetching a specific character means "this is the character I'm playing now":
+  // persist it into the pipeline config, otherwise the next fetch/validate falls
+  // back to the old target and every downstream tool keeps the old character.
+  let configUpdated = null;
+  if (run.ok && snapshotId && characterName) {
+    try {
+      configUpdated = persistCharacterTarget(cfg, snapshotId, String(characterName));
+    } catch (error) {
+      configUpdated = { error: error instanceof Error ? error.message : String(error) };
+    }
+  }
   return {
     ok: run.ok && Boolean(snapshotId),
     exitCode: run.exitCode,
@@ -144,9 +158,31 @@ export async function fetchSnapshot(cfg, { noStash = false } = {}) {
     snapshotId,
     counts: collectCounts(run.output),
     character: match(run.output, /character\s*:\s*(.+)$/im),
+    configUpdated,
     warnings: collectWarnings(run.output),
     logTail: run.logTail
   };
+}
+
+/** Write the fetched character back into <pipelineRoot>/config.json. */
+function persistCharacterTarget(cfg, snapshotId, fallbackName) {
+  const configFile = path.join(cfg.pipelineRoot, 'config.json');
+  const conf = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  let name = fallbackName;
+  let league = null;
+  try {
+    const summary = readSummary(cfg, snapshotId);
+    if (summary?.character?.name) name = String(summary.character.name);
+    league = summary?.league ?? summary?.character?.league ?? null;
+  } catch {
+    // keep the name we were given
+  }
+  const changed = conf.characterName !== name || (league && conf.league !== league);
+  if (!changed) return { characterName: conf.characterName, league: conf.league ?? null, changed: false };
+  conf.characterName = name;
+  if (league) conf.league = league;
+  fs.writeFileSync(configFile, JSON.stringify(conf, null, 2) + '\n', 'utf8');
+  return { characterName: name, league: league ?? conf.league ?? null, changed: true };
 }
 
 export async function runReport(cfg, { snapshot, open = false } = {}) {
@@ -194,6 +230,8 @@ export async function runImport(cfg, { path: bundlePath } = {}) {
     timedOut: run.timedOut,
     durationMs: run.durationMs,
     snapshotId: match(run.output, /imported snapshot:\s*([0-9]{8}-[0-9]{6})/i),
+    characterName: match(run.output, /imported character:\s*(.+)$/im),
+    league: match(run.output, /imported league:\s*(.+)$/im),
     counts: collectCounts(run.output),
     warnings: collectWarnings(run.output),
     logTail: run.logTail
