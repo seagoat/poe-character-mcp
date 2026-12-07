@@ -15,6 +15,7 @@ var __export = (target, all) => {
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 function readJsonIfPresent(file2) {
   try {
@@ -61,12 +62,24 @@ function homeOverrides() {
   if (home.poe2 && typeof home.poe2 === "object" && !Array.isArray(home.poe2)) out.poe2 = home.poe2;
   return out;
 }
+function packagePipelineRoot() {
+  try {
+    const pkgJson = createRequire(import.meta.url).resolve("poe1cn-pipeline/package.json");
+    return path.dirname(pkgJson);
+  } catch {
+    return null;
+  }
+}
 function loadConfig({ reload = false } = {}) {
   if (cached2 && !reload) return cached2;
   const fileConfig = readJsonIfPresent(path.join(ROOT, "config.json")) || {};
   const homeConf = homeOverrides();
   const cfg = { ...DEFAULTS, ...homeConf, ...fileConfig, ...envOverrides() };
   cfg.pipelineRoot = path.resolve(String(cfg.pipelineRoot));
+  if (!fs.existsSync(path.join(cfg.pipelineRoot, "PoE1CN.ps1"))) {
+    const pkgRoot = packagePipelineRoot();
+    if (pkgRoot) cfg.pipelineRoot = pkgRoot;
+  }
   cfg.cacheDir = path.resolve(ROOT, String(cfg.cacheDir));
   cfg.treeDataDir = String(cfg.treeDataDir);
   cfg.translationCsvDir = String(cfg.translationCsvDir);

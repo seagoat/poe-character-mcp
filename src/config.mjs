@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -99,6 +100,20 @@ function homeOverrides() {
   return out;
 }
 
+/**
+ * Fallback for installs where the pipeline comes from node_modules
+ * (poe1cn-pipeline is a git-ref dependency of the copilot bundle) instead of a
+ * checkout pointed at by the home config.
+ */
+function packagePipelineRoot() {
+  try {
+    const pkgJson = createRequire(import.meta.url).resolve('poe1cn-pipeline/package.json');
+    return path.dirname(pkgJson);
+  } catch {
+    return null;
+  }
+}
+
 let cached = null;
 
 export function loadConfig({ reload = false } = {}) {
@@ -107,6 +122,10 @@ export function loadConfig({ reload = false } = {}) {
   const homeConf = homeOverrides();
   const cfg = { ...DEFAULTS, ...homeConf, ...fileConfig, ...envOverrides() };
   cfg.pipelineRoot = path.resolve(String(cfg.pipelineRoot));
+  if (!fs.existsSync(path.join(cfg.pipelineRoot, 'PoE1CN.ps1'))) {
+    const pkgRoot = packagePipelineRoot();
+    if (pkgRoot) cfg.pipelineRoot = pkgRoot;
+  }
   cfg.cacheDir = path.resolve(ROOT, String(cfg.cacheDir));
   cfg.treeDataDir = String(cfg.treeDataDir);
   cfg.translationCsvDir = String(cfg.translationCsvDir);
