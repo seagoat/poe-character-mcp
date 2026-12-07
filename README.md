@@ -10,7 +10,7 @@ PoE1 的既有工具保持原样，查价继续走 `poe-trade-mcp`。
 
 - 传输：MCP stdio（`node src/index.mjs`），stdout 只走协议，诊断走 stderr
 - 服务名：`poe1cn`（历史名，现同时服务两个游戏）→ 工具名 `mcp__poe_character__<tool>`
-- 规模：**20 个工具 + 6 个 resource**
+- 规模：**23 个工具 + 6 个 resource**
 - 数据：全本地、账号私有；只读工具不联网
 - 入口：`E:\worksrc\PathOfBuildingCommunity\_bdanalysis\poe-character-mcp\src\index.mjs`
 
@@ -107,13 +107,14 @@ cwd:     "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp"
 完整参数与返回结构见 **[docs/TOOL-CONTRACT.md](docs/TOOL-CONTRACT.md)**。所有共享工具都接受
 `game: "poe1" | "poe2"`（默认 `poe1`），响应里带 `game` 字段。
 
-### 只读（13，毫秒级本地读取，不联网）
+### 只读（14，毫秒级本地读取，不联网）
 
 | 工具 | PoE1 | PoE2 |
 | --- | --- | --- |
 | `status` | 流水线/session/翻译/warehouse 状态 | `status.poe2`：share_code 掩码、最新快照、天赋树模块状态 |
-| `snapshots_list` | 快照列表 + counts | WeGame 快照列表 + counts |
-| `character` | 角色/装备/金币/计数/天赋摘要 | 角色/联盟/装备/技能/珠宝/天赋摘要（含解析后的节点名） |
+| `snapshots_list` | 快照列表 + counts + `latestByCharacter` | WeGame 快照列表 + counts + `latestByCharacter` |
+| `characters_list` | 账号全部角色（最新快照 `raw/characters.json`）+ 每角色 `latestSnapshotId`/`hasSnapshot` | 已配置分享码角色字典（主角色 + `poe2.shareCodes`），share code 只返回掩码 |
+| `character` | 角色/装备/金币/计数/天赋摘要；可传 `characterName` 选角色通道 | 角色/联盟/装备/技能/珠宝/天赋摘要；可传 `characterName` 选分享码角色 |
 | `skills` | 角色插槽宝石 | 完整技能组（gem sockets/tabs/等级/页面文本） |
 | `items_search` | 装备/背包/仓库/树上物品搜索 | 装备/镶嵌物（珠宝/符文）/树上珠宝搜索 |
 | `item_get` | 按 itemKey/文本取单件 | 同上（PoE2 物品） |
@@ -129,13 +130,15 @@ cwd:     "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp"
 
 | 工具 | 作用 | 耗时 |
 | --- | --- | --- |
-| `fetch_snapshot` | `game=poe1`：抓完整快照（POESESSID）；`game=poe2`：抓 WeGame 数据 | 40–70 s / 2–4 s |
+| `fetch_snapshot` | `game=poe1`：抓完整快照（POESESSID），可传 `characterName` 指定小号；`game=poe2`：抓指定分享码角色 | 40–70 s / 2–4 s |
 | `report` | PoE1：重新生成 HTML 报告 | 20–30 s |
-| `pob_export` | PoE1：生成 PoB XML/JSON | 20–40 s |
-| `import_bundle` | PoE1：导入浏览器 bookmarklet 导出包 | 秒级 |
+| `pob_export` | PoE1：生成 PoB XML/JSON，可传 `characterName` 选该角色最新快照 | 20–40 s |
+| `import_bundle` | PoE1：导入浏览器 bookmarklet 导出包（自带 account/character/league，写入对应角色通道） | 秒级 |
 | `sync_translate` | PoE1：刷新翻译目录（3 个条件 GET，通常 304） | 秒级 |
 
 `POE1CN_ALLOW_ACTIONS=0` 时 action 工具**仍出现在 tools/list**，但调用返回 `isError`（含 `fetch_snapshot` 的 PoE2 分支）。
+
+**多角色通道**：两套快照索引都有 `latestByCharacter`；`fetch_snapshot` / `pob_export` / `character` 传 `characterName` 即按角色取 `latest`，不会因为抓小号把主号的 `latest.txt` 顶掉。账号角色先用 `characters_list` 查。PoE2 多角色用 `config.json` 的 `poe2.shareCodes` 字典配置（主角色仍用 `poe2.shareCode`）。
 
 ### 补全侧表（2，本地读写）
 
@@ -147,9 +150,11 @@ cwd:     "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp"
 | `character_supplement_get` | 读侧表（`characterName` 省略时取最新快照的角色）；没有记录时返回 `empty:true`，不报错 |
 | `character_supplement_set` | 部分更新：只改传入的 `entities` / `customMods` / `configInputs` |
 
-`pob_export` 会把**灵体**（`<Spectre id="…"/>`）、**customMods** 与 **configInputs**（`<Input>`）合进 XML，
-管道目录与 PoB Builds 发布副本都会写；**幻化守卫装备**目前只存储、不写入（需要单独的 `<ItemSet>` + 技能
-`skillMinionItemSet`，写错会静默毁构筑），返回里 `supplements.storedOnly` 会如实说明。
+`pob_export` 会把**灵体**写成 `<Build>` 内的 `<Spectre id="…"/>`，**customMods** 写成 `<ConfigSet>` 内的
+`<CustomModifierBlock enabled="true" title="Supplements">`（正文保留真实换行，不能用 `&#10;`），**configInputs**
+写成同级的 `<Input>`；管道目录与 PoB Builds 发布副本都会写。**幻化守卫装备**目前只存储、不写入（需要单独的
+`<ItemSet>` + 技能 `skillMinionItemSet`，写错会静默毁构筑），返回里 `supplements.storedOnly` 会如实说明。
+PoB v2.69.0 的解析器坑见 [`docs/POB-XML-PITFALLS.md`](docs/POB-XML-PITFALLS.md)。
 
 ### presentation（2，本地生成文件，快）
 
@@ -237,7 +242,9 @@ DSH 侧边栏对**本地文件**用 Document Preview 打开，`.html` 会显示�
 ```powershell
 cd E:\worksrc\PathOfBuildingCommunity\_bdanalysis\poe-character-mcp
 node test/unit.mjs          # 模块级单测：快照解析、物品搜索、warehouse 守卫、PoE2 本地快照
-node test/mcp-smoke.mjs     # 端到端：用 @modelcontextprotocol/client 拉起服务，断言 20 工具 + 错误路径 + 6 resources
+node test/characters-unit.mjs # C-11 多角色：characters_list / latestByCharacter / PoE2 shareCodes
+node test/supplement-unit.mjs # 补全侧表 + PoB XML 合并（Build 内 Spectre / ConfigSet 内 CustomModifierBlock）
+node test/mcp-smoke.mjs     # 端到端：用 @modelcontextprotocol/client 拉起服务，断言 23 工具 + 错误路径 + 6 resources
 node test/tree-unit.mjs     # PoE1 tree.lua 解析 + 中英名称映射
 node test/location-unit.mjs # PoE1 物品位置增强（w/h/icon/tab 网格）单测
 node test/poe2-unit.mjs     # PoE2 WeGame 抓取 + 归一化 + 快照存储（真抓；网络失败会降级到本地快照）
@@ -256,6 +263,9 @@ src/index.mjs        MCP 入口：stdio serve、CLI（--selftest/--fetch-poe2/--
 src/config.mjs       config.json + 环境变量 → 配置对象（含 poe2 段）
 src/paths.mjs        PoE1 数据树：快照索引/latest/summary/raw/history/translate/report/pob 状态
 src/data.mjs         PoE1 快照视图：角色/装备/搜索/单件/仓库页/天赋/历史/总状态
+src/characters.mjs   账号角色清单（PoE1 account 全角色 / PoE2 shareCodes 字典）+ 角色通道
+src/supplement.mjs   补全侧表存储 + PoB XML 合并（Spectre 入 Build / CustomModifierBlock 入 ConfigSet）
+src/tools/supplement.mjs  character_supplement_get / set
 src/warehouse.mjs    PoE1 SQLite warehouse 只读查询（SELECT 守卫、行数上限、schema，items 含 x/y/w/h）
 src/location.mjs      PoE1 物品位置增强：raw w/h/icon/frameType + 页元数据 + stash_map
 src/html/stash-view.mjs  自包含交互 HTML（仓库格子/背包/装备）生成器
@@ -269,12 +279,14 @@ src/poe2/source.mjs  WeGame 助手 API 抓取（7 端点、share_code 轮换、�
 src/poe2/normalize.mjs  PoE2 raw 合并成 summary + 扁平 items（装备/镶嵌物/树上珠宝）
 src/poe2/store.mjs   PoE2 快照/索引/latest/历史 JSONL（原子写、item 事件 diff）
 src/poe2/talent.mjs  PoB-PoE2 0_5/tree.json 解析 → 天赋节点名/属性/进阶/属性点选择
-src/tools/local.mjs  13 个只读工具 + 6 个资源（PoE1/PoE2 game 路由）
+src/tools/local.mjs  14 个只读工具 + 6 个资源（PoE1/PoE2 game 路由）
 src/tools/html.mjs   展示层工具 render_stash_html / render_character_html
 src/tools/action.mjs 5 个 action 工具（fetch 支持两个游戏，其余 PoE1）
 src/tools/util.mjs   工具返回形态与错误包装（throw → isError）
 test/unit.mjs        模块级单测（含 PoE2 本地快照断言）
-test/mcp-smoke.mjs   端到端协议测试：19 工具 + 真实数量断言 + 错误路径 + resources
+test/characters-unit.mjs  C-11 多角色/角色清单/通道解析（7 组）
+test/supplement-unit.mjs  补全侧表存储 + PoB XML 合并结构（11 组）
+test/mcp-smoke.mjs   端到端协议测试：23 工具 + 真实数量断言 + 错误路径 + resources
 test/tree-unit.mjs   PoE1 tree.lua 解析/翻译模块单测
 test/poe2-unit.mjs   PoE2 抓取/归一化/存储单测（真抓，失败降级）
 test/poe2-talent-unit.mjs  PoE2 天赋树解析单测

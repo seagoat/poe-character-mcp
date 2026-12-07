@@ -13,6 +13,7 @@
     "selftest": "node src/index.mjs --selftest",
     "test": "node test/unit.mjs",
     "test:supplement": "node test/supplement-unit.mjs",
+    "test:characters": "node test/characters-unit.mjs",
     "test:mcp": "node test/mcp-smoke.mjs",
     "test:poe2": "node test/poe2-unit.mjs",
     "test:poe2-talent": "node test/poe2-talent-unit.mjs"

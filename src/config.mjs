@@ -31,6 +31,10 @@ const DEFAULTS = {
     root: 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe2_cn',
     treeDataDir: 'E:/worksrc/PathOfBuildingCommunity/PathOfBuilding-PoE2/src/TreeData/0_5',
     shareCode: '4YtAvviQqXrmc5ZfkjyvX3JwJBxWapLBdgV-MPMLBSOrFaDslTBo_mzsRrpOnlun',
+    // Optional multi-role map: { "<characterName>": "<shareCode>" }. The primary
+    // character stays in characterName/shareCode above; entries here are extra
+    // roles the account has shared (each gets its own snapshot channel).
+    shareCodes: {},
     accountName: '布萊恩#5012',
     characterName: '黄瓜不',
     league: '周年庆巅峰挑战',
@@ -63,6 +67,14 @@ function envOverrides() {
   if (process.env.POE2_ROOT) poe2.root = process.env.POE2_ROOT;
   if (process.env.POE2_TREE_DIR) poe2.treeDataDir = process.env.POE2_TREE_DIR;
   if (process.env.POE2_SHARE_CODE) poe2.shareCode = process.env.POE2_SHARE_CODE;
+  if (process.env.POE2_SHARE_CODES) {
+    try {
+      const parsed = JSON.parse(process.env.POE2_SHARE_CODES);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) poe2.shareCodes = parsed;
+    } catch {
+      // ignore malformed env override; config.json remains authoritative
+    }
+  }
   if (process.env.POE2_LEAGUE) poe2.league = process.env.POE2_LEAGUE;
   if (process.env.POE2_ENABLED === '0') poe2.enabled = false;
   if (Object.keys(poe2).length) out.poe2 = poe2;
@@ -89,6 +101,7 @@ export function loadConfig({ reload = false } = {}) {
   cfg.poe2.fetchDelayMs = Math.max(0, Math.min(5000, Number(cfg.poe2.fetchDelayMs) || 300));
   cfg.poe2.timeoutMs = Math.max(1000, Number(cfg.poe2.timeoutMs) || 30000);
   if (!cfg.poe2.shareCodeFile) cfg.poe2.shareCodeFile = path.join(cfg.poe2.root, 'data', 'share_code.txt');
+  if (!cfg.poe2.shareCodes || typeof cfg.poe2.shareCodes !== 'object') cfg.poe2.shareCodes = {};
   cached = cfg;
   return cfg;
 }

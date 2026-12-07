@@ -197,7 +197,40 @@ function newSnapshotId(cfg) {
 export function readPoe2Index(cfg) {
   const value = readJson(poe2IndexPath(cfg));
   const snapshots = value && Array.isArray(value.snapshots) ? value.snapshots : [];
-  return { schema: 1, game: 'poe2', snapshots };
+  const latestByCharacter = {};
+  if (value && value.latestByCharacter && typeof value.latestByCharacter === 'object') {
+    for (const [name, id] of Object.entries(value.latestByCharacter)) {
+      if (name && id) latestByCharacter[String(name)] = String(id);
+    }
+  }
+  return { schema: 1, game: 'poe2', snapshots, latestByCharacter };
+}
+
+function writePoe2Index(cfg, snapshots, latestByCharacter) {
+  const sorted = [...snapshots].sort((a, b) =>
+    String(a && a.snapshotId).localeCompare(String(b && b.snapshotId))
+  );
+  writeJsonAtomic(poe2IndexPath(cfg), {
+    schema: 1,
+    game: 'poe2',
+    snapshots: sorted,
+    latestByCharacter: latestByCharacter || {}
+  });
+  const primary = cfg && cfg.poe2 && cfg.poe2.characterName ? String(cfg.poe2.characterName) : null;
+  const primaryId = primary && latestByCharacter ? latestByCharacter[primary] : null;
+  let pointer = primaryId || null;
+  if (!pointer) {
+    const current = readText(poe2LatestPath(cfg));
+    if (current && current.trim() && exists(poe2SnapshotDir(cfg, current.trim()))) pointer = current.trim();
+  }
+  if (!pointer) {
+    for (const entry of sorted) {
+      if (entry && entry.ok !== false && entry.snapshotId && exists(poe2SnapshotDir(cfg, entry.snapshotId))) {
+        pointer = String(entry.snapshotId);
+      }
+    }
+  }
+  if (pointer) writeFileAtomic(poe2LatestPath(cfg), pointer + '\n');
 }
 
 export function listPoe2Snapshots(cfg) {
@@ -207,14 +240,32 @@ export function listPoe2Snapshots(cfg) {
 }
 
 function appendPoe2IndexEntry(cfg, entry) {
-  const snapshots = readPoe2Index(cfg)
-    .snapshots.filter((existing) => existing && String(existing.snapshotId) !== String(entry.snapshotId));
+  const current = readPoe2Index(cfg);
+  const snapshots = current.snapshots.filter(
+    (existing) => existing && String(existing.snapshotId) !== String(entry.snapshotId)
+  );
   snapshots.push(entry);
-  snapshots.sort((a, b) => String(a && a.snapshotId).localeCompare(String(b && b.snapshotId)));
-  writeJsonAtomic(poe2IndexPath(cfg), { schema: 1, game: 'poe2', snapshots });
+  const latestByCharacter = {};
+  const sorted = [...snapshots].sort((a, b) => String(a.snapshotId).localeCompare(String(b.snapshotId)));
+  for (const item of sorted) {
+    if (!item || item.ok === false || !item.characterName || !item.snapshotId) continue;
+    latestByCharacter[String(item.characterName)] = String(item.snapshotId);
+  }
+  writePoe2Index(cfg, snapshots, latestByCharacter);
+  return latestByCharacter;
 }
 
-export function latestPoe2SnapshotId(cfg) {
+export function latestPoe2SnapshotId(cfg, { characterName } = {}) {
+  const index = readPoe2Index(cfg);
+  if (characterName) {
+    const mapped = index.latestByCharacter[String(characterName)];
+    if (mapped && exists(poe2SnapshotDir(cfg, mapped))) return mapped;
+    for (const entry of [...index.snapshots].sort((a, b) => String(b.snapshotId).localeCompare(String(a.snapshotId)))) {
+      if (!entry || entry.ok === false || String(entry.characterName) !== String(characterName)) continue;
+      if (exists(poe2SnapshotDir(cfg, entry.snapshotId))) return String(entry.snapshotId);
+    }
+    return null;
+  }
   const fromFile = readText(poe2LatestPath(cfg));
   if (fromFile && fromFile.trim()) {
     const candidate = fromFile.trim();
@@ -227,11 +278,17 @@ export function latestPoe2SnapshotId(cfg) {
   return null;
 }
 
-export function resolvePoe2SnapshotId(cfg, requested) {
+export function resolvePoe2SnapshotId(cfg, requested, { characterName } = {}) {
   const wanted = requested == null || requested === '' ? 'latest' : String(requested);
   if (wanted === 'latest') {
-    const id = latestPoe2SnapshotId(cfg);
-    if (!id) throw new Error('No PoE2 snapshots found. Run fetch_snapshot with game="poe2" first.');
+    const id = latestPoe2SnapshotId(cfg, { characterName });
+    if (!id) {
+      throw new Error(
+        characterName
+          ? 'No PoE2 snapshot found for character "' + characterName + '". Run fetch_snapshot with game="poe2" first.'
+          : 'No PoE2 snapshots found. Run fetch_snapshot with game="poe2" first.'
+      );
+    }
     return id;
   }
   if (!exists(poe2SnapshotDir(cfg, wanted))) {
@@ -269,8 +326,8 @@ function findIndexEntry(cfg, snapshotId) {
   return readPoe2Index(cfg).snapshots.find((entry) => entry && String(entry.snapshotId) === String(snapshotId)) || null;
 }
 
-export function readPoe2Snapshot(cfg, requested) {
-  const snapshotId = resolvePoe2SnapshotId(cfg, requested);
+export function readPoe2Snapshot(cfg, requested, { characterName } = {}) {
+  const snapshotId = resolvePoe2SnapshotId(cfg, requested, { characterName });
   const dir = poe2SnapshotDir(cfg, snapshotId);
   const summary = readJson(path.join(dir, 'normalized', 'summary.json'));
   if (!summary) {
@@ -394,9 +451,13 @@ export function savePoe2Snapshot(cfg, bundle) {
 
   const startedAt = bundle.startedAt || bundle.fetchedAt || new Date().toISOString();
   const { summary, items } = normalizePoe2(bundle);
+  const characterName =
+    bundle.characterName ||
+    (summary.character && summary.character.name ? String(summary.character.name) : null);
 
-  // Diff against the newest stored snapshot *before* the index is updated.
-  const previousSnapshotId = latestPoe2SnapshotId(cfg);
+  // Diff against the newest stored snapshot of the same character. Switching
+  // alts must not create a fake "everything disappeared" event set.
+  const previousSnapshotId = latestPoe2SnapshotId(cfg, { characterName }) || null;
   const previousItems = previousSnapshotId ? readPoe2Snapshot(cfg, previousSnapshotId).items : [];
 
   const snapshotId = newSnapshotId(cfg);
@@ -440,16 +501,19 @@ export function savePoe2Snapshot(cfg, bundle) {
     startedAt,
     finishedAt,
     ok: true,
+    characterName,
+    accountName: (summary.account && summary.account.name) || (cfg.poe2 && cfg.poe2.accountName) || null,
+    league: (summary.character && summary.character.league) || (cfg.poe2 && cfg.poe2.league) || null,
     errors: [],
     counts: summary.counts,
     shareCodeMasked,
     fetchedAt: bundle.fetchedAt || null,
     previousSnapshotId
   });
-  writeFileAtomic(poe2LatestPath(cfg), snapshotId + '\n');
 
   return {
     snapshotId,
+    characterName,
     dir,
     counts: summary.counts,
     startedAt,

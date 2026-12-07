@@ -1,7 +1,7 @@
 # 通用 MCP stdio 接入（任何客户端 / 自己实现 JSON-RPC）
 
 `poe-character-mcp` 是一个标准 MCP stdio 服务器：客户端拉起子进程，用换行分隔的 JSON-RPC 2.0 消息
-在 stdin/stdout 上通信。服务器**不依赖 DSH、不读 MCP 客户端状态**；暴露 **20 个工具 + 6 个资源**，
+在 stdin/stdout 上通信。服务器**不依赖 DSH、不读 MCP 客户端状态**；暴露 **23 个工具 + 6 个资源**，
 统一覆盖 **PoE1（国服网页数据流水线）与 PoE2（WeGame 伴侣 API 快照）** 两种角色数据。
 
 - serverName（DSH 侧）：`poe_character` → 工具名 `mcp__poe_character__<tool>`
@@ -65,7 +65,7 @@ cwd     : E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp   # �
 ```
 
 工具成功结果是 `content: [{type:"text", text:"<JSON>"}]`；出错时 `content[0].text` 是可读错误消息且
-`isError: true`。`tools/list` 返回 20 个工具，`resources/list` 返回 6 个资源。
+`isError: true`。`tools/list` 返回 23 个工具，`resources/list` 返回 6 个资源。
 
 ## 工具与资源（17 / 6）
 

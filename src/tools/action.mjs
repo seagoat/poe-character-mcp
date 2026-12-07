@@ -23,6 +23,10 @@ export function registerActionTools(server) {
         'tree and profile from the public WeGame companion API (share link; no login needed, ~2-4 s).',
       inputSchema: {
         game: z.enum(['poe1', 'poe2']).optional().describe('Game: poe1 (default) or poe2'),
+        characterName: z
+          .string()
+          .optional()
+          .describe('Character channel (see characters_list). PoE1 selects the pipeline character; PoE2 selects a configured share-code role.'),
         noStash: z.boolean().optional().describe('PoE1 only: skip stash tabs (faster, no stash data)')
       }
     },
@@ -36,7 +40,11 @@ export function registerActionTools(server) {
         const started = Date.now();
         const source = await import('../poe2/source.mjs');
         const store = await import('../poe2/store.mjs');
-        const bundle = await source.fetchPoe2Bundle(cfg);
+        const target = source.resolveShareTarget(cfg, args.characterName);
+        const bundle = await source.fetchPoe2Bundle(cfg, {
+          characterName: target.characterName,
+          shareCode: target.shareCode
+        });
         const saved = store.savePoe2Snapshot(cfg, bundle);
         const role = bundle.role || {};
         const mask = (value) => {
@@ -47,6 +55,7 @@ export function registerActionTools(server) {
           game: 'poe2',
           ok: true,
           snapshotId: saved.snapshotId,
+          characterName: saved.characterName,
           counts: saved.counts,
           character: {
             name: role.name || null,
@@ -58,11 +67,55 @@ export function registerActionTools(server) {
           },
           shareCodeUsed: mask(bundle.shareCodeUsed),
           shareCodeReturned: mask(bundle.shareCodeReturned),
+          previousSnapshotId: saved.previousSnapshotId || null,
           durationMs: Date.now() - started,
           warnings: bundle.warnings || []
         });
       }
-      return json(await fetchSnapshot(cfg, args));
+      const result = await fetchSnapshot(cfg, args);
+      // Record the two character dimensions the cloud payload has no table for
+      // (socketed gems + allocated passive nodes) so the warehouse can explain a
+      // DPS/defence change later. Best-effort: a failure never fails the fetch.
+      if (result && result.ok && result.snapshotId) {
+        try {
+          const { ingestCharacterHistory } = await import('../history-ingest.mjs');
+          const { archiveSupplementForSnapshot } = await import('../supplement.mjs');
+          const history = await ingestCharacterHistory(cfg, { snapshots: [result.snapshotId] });
+          const archived = archiveSupplementForSnapshot(cfg, result.snapshotId);
+          result.history = {
+            rows: history.rows,
+            db: history.db ? (history.db.ok ? 'ok' : history.db.error || 'failed') : 'skipped',
+            supplement: archived && archived.written ? archived.hash : 'none'
+          };
+        } catch (error) {
+          result.warnings = [...(result.warnings || []), 'history ingest failed: ' + error.message];
+        }
+      }
+      return json(result);
+    })
+  );
+
+  server.registerTool(
+    'history_ingest',
+    {
+      title: 'Ingest character dimension history (skills + passives) into the warehouse',
+      description:
+        'PoE1 only: the warehouse already records snapshots/items/events, but socketed gems (skill groups) and allocated ' +
+        'passive nodes had no table, so a timeline could not explain a DPS/defence change. This extracts both from every ' +
+        'snapshot that does not have them yet, appends data/warehouse/{skills,passives}.jsonl and runs the Python importer ' +
+        '(tools/warehouse_db.py) incrementally. Idempotent per snapshotId; skips snapshots whose raw data is compressed.',
+      inputSchema: {
+        snapshots: z
+          .array(z.string())
+          .optional()
+          .describe('Only ingest these snapshot ids (default: every snapshot that is still missing)'),
+        importDb: z.boolean().optional().describe('Run the SQLite importer afterwards (default true)')
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const { ingestCharacterHistory } = await import('../history-ingest.mjs');
+      return json(await ingestCharacterHistory(cfg, { snapshots: args.snapshots, importDb: args.importDb }));
     })
   );
 
@@ -90,13 +143,21 @@ export function registerActionTools(server) {
         'custom modifiers are written; Animate Guardian gear is reported but not written yet.',
       inputSchema: {
         snapshot: snapshotSchema,
+        characterName: z
+          .string()
+          .optional()
+          .describe('Character channel (see characters_list); when set, snapshot defaults to that character\'s latest snapshot'),
         format: z.enum(['xml', 'json']).optional().describe('xml (default) for the installed PoB, json for dev-mode PoB'),
         open: z.boolean().optional().describe('Launch the PoB executable after exporting (default false)')
       }
     },
     safe(async (args = {}) => {
       const cfg = loadConfig();
-      const result = await runPobExport(cfg, args);
+      const { resolveSnapshotId } = await import('../paths.mjs');
+      const resolvedSnapshot = resolveSnapshotId(cfg, args.snapshot, { characterName: args.characterName });
+      const result = await runPobExport(cfg, { ...args, snapshot: resolvedSnapshot });
+      result.snapshotId = resolvedSnapshot;
+      result.characterName = args.characterName || null;
       // Merge the side table only for XML (PoB json is a dev-mode format) and
       // only when the export actually produced a file.
       let supplements = null;
@@ -104,12 +165,12 @@ export function registerActionTools(server) {
         try {
           const fs = await import('node:fs');
           const { mergeIntoPobFile } = await import('../supplement.mjs');
-          supplements = mergeIntoPobFile(cfg, { filePath: result.path, snapshot: args.snapshot });
+          supplements = mergeIntoPobFile(cfg, { filePath: result.path, snapshot: resolvedSnapshot });
           // The pipeline also publishes a copy into the PoB Builds folder; the
           // build PoB actually opens is that copy, so it needs the merge too.
           const published = result.publishedTo;
           if (supplements.found && published && /\.xml$/i.test(published) && fs.existsSync(published)) {
-            const copy = mergeIntoPobFile(cfg, { filePath: published, snapshot: args.snapshot });
+            const copy = mergeIntoPobFile(cfg, { filePath: published, snapshot: resolvedSnapshot });
             supplements.published = { filePath: published, applied: copy.applied, skipped: copy.skipped };
           }
           if (supplements.found && args.open) {
@@ -134,7 +195,22 @@ export function registerActionTools(server) {
         path: z.string().describe('Absolute path to the bundle JSON file')
       }
     },
-    safe(async (args = {}) => json(await runImport(loadConfig(), args)))
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const result = await runImport(cfg, args);
+      if (result.snapshotId) {
+        try {
+          const { listSnapshots, latestByCharacter } = await import('../paths.mjs');
+          const entry = listSnapshots(cfg).find((row) => row && row.snapshotId === result.snapshotId);
+          result.characterName = result.characterName || (entry && entry.characterName) || null;
+          result.league = result.league || (entry && entry.league) || null;
+          result.latestByCharacter = latestByCharacter(cfg);
+        } catch {
+          // best-effort enrichment only; the import itself already succeeded
+        }
+      }
+      return json(result);
+    })
   );
 
   server.registerTool(
@@ -150,5 +226,80 @@ export function registerActionTools(server) {
       }
     },
     safe(async (args = {}) => json(await runSyncTranslate(loadConfig(), args)))
+  );
+
+  server.registerTool(
+    'pob_metrics_record',
+    {
+      title: 'Record a PoB calculation sample for a snapshot',
+      description:
+        'PoE1 only: cache the numbers of a PoB calculation (DPS / EHP / life / ES / physical MaxHit / resistances) for a ' +
+        'snapshot into the warehouse `metrics` table. Hosts call this right after a real calculation, so history curves can ' +
+        "read the cached numbers instead of recomputing. One row per snapshot: a snapshot that already has a sample is left " +
+        'untouched (re-record only after clearing the row).',
+      inputSchema: {
+        snapshot: snapshotSchema,
+        characterName: z.string().optional(),
+        source: z.string().optional().describe('Who produced it, e.g. synced_calc / backfill'),
+        pobVersion: z.string().optional(),
+        xmlHash: z.string().optional().describe('Hash of the exported XML, so a stale sample can be spotted'),
+        metrics: z.object({
+          dps: z.number().optional(),
+          dpsSource: z.string().optional(),
+          ehp: z.number().optional(),
+          life: z.number().optional(),
+          energyShield: z.number().optional(),
+          physMaxHit: z.number().optional(),
+          resistances: z
+            .object({
+              fire: z.number().optional(),
+              cold: z.number().optional(),
+              lightning: z.number().optional(),
+              chaos: z.number().optional()
+            })
+            .optional()
+        })
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const fs = await import('node:fs');
+      const path = await import('node:path');
+      const { readSummary, latestSnapshotId } = await import('../paths.mjs');
+      const { historyWarehouseDir, runDbImport } = await import('../history-ingest.mjs');
+
+      const snapshotId =
+        args.snapshot && args.snapshot !== 'latest' ? String(args.snapshot) : latestSnapshotId(cfg);
+      if (!snapshotId) throw new Error('无法确定快照：请传 snapshot');
+      const summary = readSummary(cfg, snapshotId);
+      const characterName =
+        args.characterName || (summary && summary.character && summary.character.name) || null;
+      const metrics = args.metrics || {};
+      const res = metrics.resistances || {};
+      const row = {
+        snapshotId,
+        time: (summary && summary.generatedAt) || null,
+        characterName,
+        source: args.source || 'manual',
+        pobVersion: args.pobVersion || null,
+        dps: metrics.dps ?? null,
+        dpsSource: metrics.dpsSource || null,
+        ehp: metrics.ehp ?? null,
+        life: metrics.life ?? null,
+        energyShield: metrics.energyShield ?? null,
+        physMaxHit: metrics.physMaxHit ?? null,
+        fireRes: res.fire ?? null,
+        coldRes: res.cold ?? null,
+        lightRes: res.lightning ?? null,
+        chaosRes: res.chaos ?? null,
+        xmlHash: args.xmlHash || null,
+        recordedAt: new Date().toISOString()
+      };
+      const dir = historyWarehouseDir(cfg);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.appendFileSync(path.join(dir, 'metrics.jsonl'), JSON.stringify(row) + '\n', 'utf8');
+      const db = await runDbImport(cfg);
+      return json({ ok: Boolean(db && db.ok), row, db: db && db.db ? db.db : db });
+    })
   );
 }

@@ -1,6 +1,6 @@
 # Codex CLI 接入 poe-character-mcp
 
-PoE1 + PoE2 统一角色数据 MCP（stdio）：20 个工具（含 render_stash_html / render_character_html 可视化）+ 6 个资源；DSH 侧 serverName 为 `poe_character`。
+PoE1 + PoE2 统一角色数据 MCP（stdio）：23 个工具（含 render_stash_html / render_character_html 可视化）+ 6 个资源；DSH 侧 serverName 为 `poe_character`。
 
 ## 方式 A：命令行注册
 

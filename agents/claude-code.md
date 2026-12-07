@@ -50,7 +50,7 @@ claude
 
 ## 工具
 
-20 个工具（13 只读 + 5 action + 2 展示/HTML，两个游戏共享 `game` 参数），名字形如 `mcp__poe_character__status`。完整参数见 `docs/TOOL-CONTRACT.md`，
+23 个工具（14 只读 + 5 action + 2 补全侧表 + 2 展示/HTML，两个游戏共享 `game` 参数），名字形如 `mcp__poe_character__status`。完整参数见 `docs/TOOL-CONTRACT.md`，
 推荐让 agent 先调 `status` 看快照/仓库/翻译状态，再按需 `items_search` / `stash_tab` / `warehouse_query`。
 
 `resource` 也有 6 个：`poe1cn://status`、`poe1cn://snapshot/latest/summary`、`poe1cn://report/latest`、`poe1cn://schema/warehouse`、`poe2cn://status`、`poe2cn://snapshot/latest/summary`。

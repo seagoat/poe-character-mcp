@@ -62,6 +62,108 @@ export function shareCodeFilePath(cfg) {
   return path.join(path.resolve(String(poe2.root)), 'data', 'share_code.txt');
 }
 
+function shareCodeSlug(value) {
+  const text = String(value == null ? '' : value).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 80);
+  return text || 'role';
+}
+
+// Rotated codes are persisted per character so fetching an alt never overwrites
+// the primary share_code.txt used by the default fetch.
+export function shareCodePathForCharacter(cfg, characterName) {
+  const poe2 = cfg && cfg.poe2 ? cfg.poe2 : {};
+  const primaryName = poe2.characterName ? String(poe2.characterName) : '';
+  if (!characterName || (primaryName && String(characterName) === primaryName)) return shareCodeFilePath(cfg);
+  if (!poe2.root) return null;
+  return path.join(path.resolve(String(poe2.root)), 'data', 'share_codes', shareCodeSlug(characterName) + '.txt');
+}
+
+/**
+ * All configured PoE2 share targets: the primary character (shareCode +
+ * share_code.txt) plus cfg.poe2.shareCodes dictionary entries. Rotated codes in
+ * data/share_codes/<name>.txt override the configured value. Codes stay masked
+ * in every returned field; the raw code is only used for the network request.
+ */
+export function listShareTargets(cfg) {
+  const poe2 = cfg && cfg.poe2 ? cfg.poe2 : {};
+  const targets = [];
+  const seenNames = new Set();
+  const addTarget = (entry) => {
+    const characterName = entry.characterName ? String(entry.characterName) : null;
+    if (characterName && seenNames.has(characterName)) return;
+    if (characterName) seenNames.add(characterName);
+    targets.push({
+      characterName,
+      shareCode: entry.shareCode,
+      shareCodeMasked: maskShareCode(entry.shareCode),
+      shareCodeFile: entry.shareCodeFile || null,
+      accountName: entry.accountName || poe2.accountName || null,
+      league: entry.league || poe2.league || null,
+      primary: Boolean(entry.primary)
+    });
+  };
+
+  const primaryFile = shareCodeFilePath(cfg);
+  const primaryCode = (poe2.shareCode && String(poe2.shareCode).trim()) || readShareCodeFile(primaryFile);
+  if (primaryCode) {
+    addTarget({
+      characterName: poe2.characterName || null,
+      shareCode: primaryCode,
+      shareCodeFile: primaryFile,
+      primary: true
+    });
+  }
+
+  const raw = poe2.shareCodes;
+  const entries = [];
+  if (Array.isArray(raw)) {
+    for (const value of raw) {
+      if (typeof value === 'string') entries.push({ shareCode: value });
+      else if (value && typeof value === 'object') entries.push(value);
+    }
+  } else if (raw && typeof raw === 'object') {
+    for (const [key, value] of Object.entries(raw)) {
+      if (typeof value === 'string') entries.push({ characterName: key, shareCode: value });
+      else if (value && typeof value === 'object') entries.push({ ...value, characterName: value.characterName || key });
+    }
+  }
+  for (const entry of entries) {
+    const characterName = entry.characterName ? String(entry.characterName) : null;
+    const file = characterName ? shareCodePathForCharacter(cfg, characterName) : null;
+    const rotated = file ? readShareCodeFile(file) : null;
+    const code = rotated || (entry.shareCode ? String(entry.shareCode).trim() : null);
+    if (!code) continue;
+    addTarget({
+      characterName,
+      shareCode: code,
+      shareCodeFile: file,
+      accountName: entry.accountName,
+      league: entry.league
+    });
+  }
+  return targets;
+}
+
+export function resolveShareTarget(cfg, characterName) {
+  const targets = listShareTargets(cfg);
+  if (characterName) {
+    const wanted = String(characterName);
+    const hit = targets.find((target) => target.characterName === wanted);
+    if (hit) return hit;
+    const known = targets.map((target) => target.characterName || '(unnamed)');
+    throw new Error(
+      'Unknown PoE2 character "' + wanted + '"; configured share codes: ' + (known.length ? known.join(', ') : '(none)')
+    );
+  }
+  const primary = targets.find((target) => target.primary) || targets[0];
+  if (!primary) {
+    throw new Error(
+      'No PoE2 share code configured. Set poe2.shareCode / poe2.shareCodes in config.json, ' +
+        'POE2_SHARE_CODE, or <poe2.root>/data/share_code.txt.'
+    );
+  }
+  return primary;
+}
+
 function readShareCodeFile(file) {
   if (!file) return null;
   try {
@@ -169,11 +271,21 @@ async function requestJson(cfg, endpoint, url, warnings) {
 // Fetch the full profile of the shared role: role info first, then the six
 // other endpoints with the openid/role_id learned from it. Requests are
 // serialized with cfg.poe2.fetchDelayMs between them (default 300 ms).
-export async function fetchPoe2Bundle(cfg, { shareCode } = {}) {
+export async function fetchPoe2Bundle(cfg, { shareCode, characterName } = {}) {
   const poe2 = poe2Config(cfg);
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();
-  const shareCodeUsed = resolveShareCode(cfg, shareCode);
+  let target = null;
+  let shareCodeUsed;
+  if (shareCode && String(shareCode).trim()) {
+    shareCodeUsed = String(shareCode).trim();
+    if (characterName) {
+      try { target = resolveShareTarget(cfg, characterName); } catch { target = null; }
+    }
+  } else {
+    target = resolveShareTarget(cfg, characterName);
+    shareCodeUsed = target.shareCode;
+  }
   const warnings = [];
   const raw = {};
 
@@ -194,15 +306,17 @@ export async function fetchPoe2Bundle(cfg, { shareCode } = {}) {
     await get(endpoint, identity);
   }
 
-  // The API rotates the share code; persist the newest one atomically.
+  // The API rotates the share code; persist the newest one atomically. With a
+  // multi-role dictionary the rotated code is stored per character.
   const rawReturned = raw.GetRoleInfo ? raw.GetRoleInfo.share_code : null;
   const shareCodeReturned = rawReturned ? String(rawReturned) : null;
-  const file = shareCodeFilePath(cfg);
+  const file = target && target.shareCodeFile ? target.shareCodeFile : shareCodeFilePath(cfg);
   let shareCodeRotated = false;
   if (shareCodeReturned && shareCodeReturned !== shareCodeUsed) {
     shareCodeRotated = true;
     try {
       writeShareCodeFile(file, shareCodeReturned);
+      if (target) target.shareCode = shareCodeReturned;
       warnings.push(
         'WeGame returned a new share code (' + maskShareCode(shareCodeUsed) + ' -> ' + maskShareCode(shareCodeReturned) +
           '); stored it in ' + file
@@ -216,9 +330,9 @@ export async function fetchPoe2Bundle(cfg, { shareCode } = {}) {
     fetchedAt: new Date().toISOString(),
     startedAt,
     durationMs: Date.now() - startedMs,
+    characterName: (target && target.characterName) || (role && role.name) || null,
     shareCodeUsed,
     shareCodeReturned,
-    shareCodeRotated,
     shareCodeFile: file,
     role,
     openid: identity.openid,

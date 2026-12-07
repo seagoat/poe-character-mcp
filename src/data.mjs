@@ -14,6 +14,7 @@ import {
   resolveSnapshotId,
   sessionStatus,
   listSnapshots,
+  latestSnapshotId,
   rawDataStatus,
   snapshotDir,
   translateStatus
@@ -84,8 +85,8 @@ function isStashTabMatch(item, tab) {
   return item.tabName ? includesText(item.tabName, wanted) : false;
 }
 
-export function resolveSnapshot(cfg, requested, { locations = true } = {}) {
-  const snapshotId = resolveSnapshotId(cfg, requested);
+export function resolveSnapshot(cfg, requested, { locations = true, characterName } = {}) {
+  const snapshotId = resolveSnapshotId(cfg, requested, { characterName });
   const summary = readSummary(cfg, snapshotId);
   const manifest = readManifest(cfg, snapshotId);
   const rawStatus = rawDataStatus(cfg, snapshotId);
@@ -197,8 +198,8 @@ export function getItem(cfg, { itemKey, text, snapshot }) {
   return { snapshotId: snap.snapshotId, item: detail };
 }
 
-export function getCharacter(cfg, { snapshot, includeItems = false } = {}) {
-  const snap = resolveSnapshot(cfg, snapshot);
+export function getCharacter(cfg, { snapshot, includeItems = false, characterName } = {}) {
+  const snap = resolveSnapshot(cfg, snapshot, { characterName });
   const summary = snap.summary || {};
   const withMods = includeItems === true;
   const equipment = [];
@@ -238,6 +239,7 @@ export function getCharacter(cfg, { snapshot, includeItems = false } = {}) {
   return {
     snapshotId: snap.snapshotId,
     generatedAt: summary.generatedAt || null,
+    accountName: summary.accountName || snap.manifest?.accountName || null,
     character: summary.character || null,
     inventory: summary.inventory || null,
     counts: summary.counts || null,
@@ -440,7 +442,12 @@ export function getHistory(cfg, { itemKey, name, typeLine, limit = 100 } = {}) {
 
 export function getStatus(cfg) {
   const snapshots = listSnapshots(cfg);
-  const latest = snapshots.find((entry) => entry.ok !== false) || snapshots[0] || null;
+  const pinnedLatestId = latestSnapshotId(cfg);
+  const latest =
+    snapshots.find((entry) => entry && entry.snapshotId === pinnedLatestId) ||
+    snapshots.find((entry) => entry.ok !== false) ||
+    snapshots[0] ||
+    null;
   let latestSummary = null;
   if (latest) {
     try {

@@ -7,5 +7,20 @@
   "actionTimeoutMs": 240000,
   "allowActions": true,
   "maxRows": 500,
-  "htmlServerPort": 5862
+  "htmlServerPort": 5862,
+  "poe2": {
+    "enabled": true,
+    "root": "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe2_cn",
+    "treeDataDir": "E:/worksrc/PathOfBuildingCommunity/PathOfBuilding-PoE2/src/TreeData/0_5",
+    "shareCode": "<primary role share code>",
+    "shareCodes": {
+      "<alt character name>": "<alt role share code>"
+    },
+    "accountName": "<account name>",
+    "characterName": "<primary character name>",
+    "league": "<league>",
+    "shareCodeFile": "",
+    "fetchDelayMs": 300,
+    "timeoutMs": 30000
+  }
 }

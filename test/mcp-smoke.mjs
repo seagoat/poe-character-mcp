@@ -4,7 +4,7 @@
 // using the same @modelcontextprotocol/client library DSH uses, then walks the
 // whole 22-tool / 6-resource contract:
 //
-//   initialize / tools/list (22 tools incl. the shared `game` parameter)
+//   initialize / tools/list (23 tools incl. the shared `game` parameter)
 //   PoE1: status, snapshots_list, character, skills, stash_tabs/tab/stash_map,
 //         items_search, item_get, passives, history (+ fromLocation/toLocation),
 //         warehouse_query, translate_names
@@ -64,10 +64,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER_ENTRY = path.join(root, 'src', 'index.mjs');
 const VERBOSE = process.argv.includes('--verbose');
 
-// The 22 tools of the PoE1+PoE2 contract, in registration order.
+// The 23 tools of the PoE1+PoE2 contract, in registration order.
 const EXPECTED_TOOLS = [
   'status',
   'snapshots_list',
+  'characters_list',
   'character',
   'skills',
   'items_search',
@@ -92,6 +93,7 @@ const EXPECTED_TOOLS = [
 const READ_ONLY_TOOLS = [
   'status',
   'snapshots_list',
+  'characters_list',
   'character',
   'skills',
   'items_search',
@@ -109,6 +111,7 @@ const PRESENTATION_TOOLS = ['render_stash_html', 'render_character_html'];
 // Tools that accept the shared `game: "poe1"|"poe2"` parameter.
 const GAME_TOOLS = [
   'snapshots_list',
+  'characters_list',
   'character',
   'skills',
   'items_search',
@@ -334,7 +337,7 @@ try {
   const listed = await client.listTools();
   const tools = listed.tools || [];
   const names = tools.map((tool) => tool.name);
-  eq('exactly 20 tools', tools.length, EXPECTED_TOOLS.length);
+  eq('exactly expected tools', tools.length, EXPECTED_TOOLS.length);
   const missingTools = EXPECTED_TOOLS.filter((name) => !names.includes(name));
   const extraTools = names.filter((name) => !EXPECTED_TOOLS.includes(name));
   ok('all contract tools present', missingTools.length === 0, `missing: ${missingTools.join(', ')}`);
@@ -369,8 +372,9 @@ try {
   }
   eq('status: no params', paramsOf('status').length, 0);
   eq('skills: params match contract', JSON.stringify(paramsOf('skills')), JSON.stringify(sorted(['game', 'snapshot', 'limit'])));
-  eq('character: params match contract', JSON.stringify(paramsOf('character')), JSON.stringify(sorted(['game', 'snapshot', 'includeItems'])));
+  eq('character: params match contract', JSON.stringify(paramsOf('character')), JSON.stringify(sorted(['game', 'snapshot', 'includeItems', 'characterName'])));
   eq('snapshots_list: params match contract', JSON.stringify(paramsOf('snapshots_list')), JSON.stringify(sorted(['game', 'limit'])));
+  eq('characters_list: params match contract', JSON.stringify(paramsOf('characters_list')), JSON.stringify(['game']));
   eq('stash_tabs: params match contract', JSON.stringify(paramsOf('stash_tabs')), JSON.stringify(sorted(['game', 'snapshot'])));
   eq('stash_tab: params match contract', JSON.stringify(paramsOf('stash_tab')), JSON.stringify(sorted(['game', 'tab', 'snapshot', 'limit'])));
   eq('stash_map: params match contract', JSON.stringify(paramsOf('stash_map')), JSON.stringify(sorted(['snapshot', 'tab', 'includeEmpty', 'game'])));
@@ -379,7 +383,7 @@ try {
   eq('passives: params match contract', JSON.stringify(paramsOf('passives')), JSON.stringify(sorted(['game', 'snapshot', 'resolveNames'])));
   eq('warehouse_query: params match contract', JSON.stringify(paramsOf('warehouse_query')), JSON.stringify(sorted(['game', 'sql', 'limit'])));
   eq('item_get: params match contract', JSON.stringify(paramsOf('item_get')), JSON.stringify(sorted(['game', 'itemKey', 'text', 'snapshot'])));
-  eq('fetch_snapshot: params match contract', JSON.stringify(paramsOf('fetch_snapshot')), JSON.stringify(sorted(['game', 'noStash'])));
+  eq('fetch_snapshot: params match contract', JSON.stringify(paramsOf('fetch_snapshot')), JSON.stringify(sorted(['game', 'noStash', 'characterName'])));
   eq('translate_names: params match contract', JSON.stringify(paramsOf('translate_names')), JSON.stringify(['texts']));
   eq('import_bundle: params match contract', JSON.stringify(paramsOf('import_bundle')), JSON.stringify(['path']));
   for (const key of ['game', 'kind', 'limit', 'maxIlvl', 'minIlvl', 'rarity', 'regex', 'snapshot', 'tab', 'text']) {
@@ -449,6 +453,31 @@ try {
   }
   eq('snapshots_list limit=2 returns 2', (await call('snapshots_list', { limit: 2 })).snapshots.length, 2);
   eq('explicit game=poe1 equals default', (await call('snapshots_list', { game: 'poe1' })).count, EXPECTED.poe1.snapshots);
+  ok('snapshots_list exposes latestByCharacter', poe1Snapshots.latestByCharacter && typeof poe1Snapshots.latestByCharacter === 'object');
+
+  // ── C-11: characters_list + per-character resolution ─────────────────────
+  section('characters_list');
+  ctx.poe1.characters = await call('characters_list');
+  const accountCharacters = ctx.poe1.characters;
+  show('characters_list (default = poe1)', { count: accountCharacters.count, names: (accountCharacters.characters || []).map((c) => c.name) });
+  eq('default characters_list is game=poe1', accountCharacters.game, 'poe1');
+  ok('characters_list has characters array', Array.isArray(accountCharacters.characters));
+  ok('characters_list count >= 1', accountCharacters.count >= 1, String(accountCharacters.count));
+  ok('characters_list exposes latestByCharacter', accountCharacters.latestByCharacter && typeof accountCharacters.latestByCharacter === 'object');
+  for (const row of accountCharacters.characters) {
+    has(`character ${row.name} fields`, row, ['name', 'hasSnapshot', 'latestSnapshotId']);
+  }
+  const namedCharacter = accountCharacters.characters.find((row) => row.hasSnapshot && row.latestSnapshotId);
+  if (namedCharacter) {
+    const selected = await call('character', { characterName: namedCharacter.name });
+    eq(`character(characterName=${namedCharacter.name}) resolves that channel`, selected.snapshotId, namedCharacter.latestSnapshotId);
+  }
+  const poe2Characters = await call('characters_list', { game: 'poe2' });
+  eq('characters_list game=poe2', poe2Characters.game, 'poe2');
+  ok('PoE2 characters_list has configured roles', poe2Characters.count >= 1, String(poe2Characters.count));
+  for (const row of poe2Characters.characters) {
+    ok(`PoE2 role ${row.name} exposes masked shareCode`, row.shareCodeMasked == null || String(row.shareCodeMasked).endsWith('...'));
+  }
 
   // ── PoE1: character ─────────────────────────────────────────────────────
   section('PoE1 character');

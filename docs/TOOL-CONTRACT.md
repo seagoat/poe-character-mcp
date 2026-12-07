@@ -1,4 +1,8 @@
-# poe-character-mcp · Tool Contract v1.1
+# poe-character-mcp · Tool Contract v1.2
+
+> v1.2 (2026-12-04): C-11 multi-character channels — `characters_list`, per-character
+> `latestByCharacter`, `characterName` on `fetch_snapshot`/`pob_export`/`character`,
+> PoE2 `shareCodes` dictionary. Existing tool names/fields stay backward compatible.
 
 Local stdio MCP server exposing Tencent-CN Path of Exile character data to any
 MCP client (DSH, Claude Code/Desktop, Cursor, Codex, custom agents). One server
@@ -34,20 +38,27 @@ covers **PoE1** and **PoE2**; shared tools take `game: "poe1" | "poe2"`
 - Row limits: default 50, max `maxRows` (config, default 500).
 - The service name `poe_character` serves both games. Tool names are
   unchanged for backwards compatibility.
+- **Multi-character channels (C-11)**: both games keep a
+  `latestByCharacter: { "<characterName>": "<snapshotId>" }` map in their index.
+  `snapshot:"latest"` + `characterName` resolves that character's channel;
+  `latest.txt` stays on the primary character (PoE1 `config.characterName`,
+  PoE2 `poe2.characterName`), so fetching an alt does not move the global pointer
+  used by report/appraisal/diagnostics. Use `characters_list` to discover names.
 
-## Tools (22)
+## Tools (23)
 
 ### 1. `status`
-No params. Returns PoE1 status `{server, pipelineRoot, actionsEnabled, snapshots (number), latest, session, translate, warehouse, report, pob, treeDataDir, treeDataPresent, games:["poe1","poe2"], poe2}`.
-- `poe2`: `{enabled, root, treeDataDir, shareCode (masked), shareCodeFilePresent, modules:{store,talent}, latest:{snapshotId,generatedAt,character,counts}|null, talentTree:{ok,nodeCount,...}, error}`.
+No params. Returns PoE1 status `{server, pipelineRoot, actionsEnabled, snapshots (number), latest, latestByCharacter, session, translate, warehouse, report, pob, treeDataDir, treeDataPresent, games:["poe1","poe2"], poe2}`.
+- `poe2`: `{enabled, root, treeDataDir, shareCode (masked), shareCodes:[{characterName,primary,shareCode,latestSnapshotId}], latestByCharacter, shareCodeFilePresent, modules:{store,talent}, latest:{snapshotId,generatedAt,character,counts}|null, talentTree:{ok,nodeCount,...}, error}`.
 - `session`: `{hasPoesessid, hasPoetoken, expiresAt?, hoursLeft?, note}` (never the cookie value).
 
 ### 2. `snapshots_list`
-`{game?, limit? = 20}` → `{game, count, total, snapshots: [{snapshotId, startedAt, finishedAt, ok, counts, errors}]}` (newest first).
+`{game?, limit? = 20}` → `{game, count, total, snapshots: [{snapshotId, startedAt, finishedAt, ok, characterName?, accountName?, league?, counts, errors}], latestByCharacter}` (newest first). PoE2 entries also carry `shareCodeMasked`/`previousSnapshotId`.
 
 ### 3. `character`
-`{game?, snapshot?, includeItems?: boolean = false}`.
-- PoE1 → `{game:"poe1", snapshotId, generatedAt, character, inventory:{gold,...}, counts, equipment, gems, passives:{nodeCount,masteryEffectCount,treeJewelCount}, warnings}`.
+`{game?, snapshot?, characterName?, includeItems?: boolean = false}`.
+- `characterName` selects that character's channel when `snapshot` is omitted/`"latest"`; when an explicit snapshot id is passed it wins.
+- PoE1 → `{game:"poe1", characterName, snapshotId, generatedAt, character, inventory:{gold,...}, counts, equipment, gems, passives:{nodeCount,masteryEffectCount,treeJewelCount}, warnings}`.
 - PoE2 → `{game:"poe2", snapshotId, generatedAt, account, character:{name,level,className,league,...}, counts, equipment, skills (summarized), jewels, talents:{nodeCount, weaponSet1Count, weaponSet2Count, ascendancy, available, nodes}, profile, warnings}`.
 With `includeItems=true`, equipment entries include `modsText`.
 
@@ -97,20 +108,23 @@ Attribute-choice nodes are resolved via the snapshot `skill_overrides` (e.g. 120
 `{texts: string[]}` → `{results:[{input, en|null, kind}], unresolved, meta}`. CN→EN names (bases/uniques/gems) from the PoE1 translation cache; does not translate mod lines.
 
 ### 13. `fetch_snapshot` *(action)*
-`{game?, noStash?}`.
-- `game:"poe1"` (default): `{ok, exitCode, timedOut, durationMs, snapshotId, counts, character, warnings, logTail}` — runs the PoE1 pipeline (POESESSID), 40–90 s.
-- `game:"poe2"`: `{game:"poe2", ok, snapshotId, counts, character, shareCodeUsed (masked), shareCodeReturned (masked), durationMs, warnings}` — 7 WeGame API requests, 2–4 s, writes `poe2_cn/data/snapshots/<id>/`.
+`{game?, characterName?, noStash?}`.
+- `characterName`: PoE1 selects the pipeline character for this snapshot (`-CharacterName`); PoE2 selects one configured share-code role. Omitted = pipeline/global default (primary).
+- `game:"poe1"` (default): `{ok, exitCode, timedOut, durationMs, snapshotId, counts, character, warnings, logTail}` — runs the PoE1 pipeline (POESESSID), 40–90 s. Index entry records `characterName/accountName/league` and updates `latestByCharacter`; `latest.txt` only moves for the primary character.
+- `game:"poe2"`: `{game:"poe2", ok, snapshotId, characterName, counts, character, shareCodeUsed (masked), shareCodeReturned (masked), previousSnapshotId, durationMs, warnings}` — 7 WeGame API requests, 2–4 s, writes `poe2_cn/data/snapshots/<id>/`. Each share-code role gets its own `latestByCharacter` channel; rotated codes are persisted per character.
 Both are disabled when `allowActions=false` / `POE1CN_ALLOW_ACTIONS=0`.
 
 ### 14. `report` *(action, PoE1)*
 `{snapshot?, open?}` → regenerates the self-contained HTML report; `{ok, path, ...}` (20–30 s).
 
 ### 15. `pob_export` *(action, PoE1)*
-`{snapshot?, format?: "xml"|"json", open?}` → generates a PoB build file, publishes it into the PoB Builds folder when configured; `{ok, path, format, translatedPct, publishedTo, warnings, supplements, ...}` (20–40 s).
-- `supplements` reports the merge of the character side table: `{found, characterName, applied:{spectres, customMods, configInputs}, skipped?, storedOnly:{animateGuardian, grafts, mercenary, reason}}`. Spectres become `<Spectre id="…"/>` and custom mods/config inputs become `<Input>` children of `<ConfigSet>`; both the pipeline copy and the published copy in the PoB Builds folder are merged. Animate Guardian gear is stored but **not** written yet (needs its own `<ItemSet title="Animate Guardian">` plus `skillMinionItemSet` on the gem).
+`{snapshot?, characterName?, format?: "xml"|"json", open?}` → generates a PoB build file, publishes it into the PoB Builds folder when configured; `{ok, path, snapshotId, characterName, format, translatedPct, publishedTo, warnings, supplements, ...}` (20–40 s).
+- `characterName` resolves the `latestByCharacter` channel when `snapshot` is omitted/`"latest"`; the resolved snapshot id is passed explicitly to the pipeline and returned.
+- `supplements` reports the merge of the character side table: `{found, characterName, applied:{spectres, spectresTotal, customMods, configInputs}, skipped?, storedOnly:{animateGuardian, grafts, mercenary, reason}}`. Spectres become `<Spectre id="…"/>` **children of `<Build>`**; custom mods become a `<CustomModifierBlock enabled="true" title="Supplements">` **child of `<ConfigSet>`** with real newlines in its body; explicit config inputs stay typed `<Input>` children of `<ConfigSet>`. Both the pipeline copy and the published copy in the PoB Builds folder are merged. Animate Guardian gear is stored but **not** written yet (needs its own `<ItemSet title="Animate Guardian">` plus `skillMinionItemSet` on the gem). PoB parser pitfalls: see [`POB-XML-PITFALLS.md`](POB-XML-PITFALLS.md).
 
 ### 16. `import_bundle` *(action, PoE1)*
-`{path}` → imports a browser-bookmarklet JSON bundle as a new PoE1 snapshot.
+`{path}` → imports a browser-bookmarklet JSON bundle (`poe1cn-browser-export-*.json`) as a new PoE1 snapshot. Long-term first-class path: the bundle already carries `accountName / character / league`; the pipeline records them in the manifest + index entry and files the snapshot under that character's `latestByCharacter` channel (primary `latest.txt` is unchanged when importing an alt).
+- Response adds `snapshotId, characterName, league, counts, latestByCharacter` (character/league parsed from the pipeline result, index used as fallback).
 
 ### 17. `sync_translate` *(action, PoE1, network)*
 `{force?, offline?}` → refresh the PoE1 translation catalog (3 conditional GETs, normally 304).
@@ -138,9 +152,15 @@ Both are disabled when `allowActions=false` / `POE1CN_ALLOW_ACTIONS=0`.
 
 ### 22. `character_supplement_set` (local, both games)
 `{game?, characterName?, snapshot?, entities?, customMods?, configInputs?}` → partial upsert; omitted sections keep their stored value.
-- `entities.spectres` are PoB minion ids (`Metadata/Monsters/...`); the id must exist in PoB's spectre data or PoB drops the entry.
-- `customMods` is free-form PoB modifier text (one per line), written as `<Input name="customMods">`; `configInputs` are typed `string`/`number`/`boolean` `<Input>`s.
-- Storage: `<cacheDir>/supplements/<game>/<character>.json`. Snapshots never touch it.
+- `entities.spectres` are PoB minion ids (`Metadata/Monsters/...`); the id must exist in PoB's spectre data or PoB drops the entry. They are written as `<Spectre>` children of `<Build>` (not `<PathOfBuilding>`).
+- `customMods` is free-form PoB modifier text (one per line), written as the body of `<CustomModifierBlock enabled="true" title="Supplements">` inside `<ConfigSet>`; real newlines are kept (never `&#10;`, which PoB cannot decode). `configInputs` are typed `string`/`number`/`boolean` `<Input>`s.
+- Storage: `<cacheDir>/supplements/<game>/<character>.json`. Snapshots never touch it. See [`POB-XML-PITFALLS.md`](POB-XML-PITFALLS.md).
+
+### 23. `characters_list` (local, both games)
+`{game?}` → `{game:"poe1"|"poe2", accountName, characters:[{name, level, class, league, lastLoginTime, latestSnapshotId, hasSnapshot, primary?, shareCodeMasked?}], count, latestSnapshotId, latestByCharacter, source}`.
+- PoE1: all characters on the account from the newest snapshot's `raw/characters.json` (account-wide) plus any per-character index channels; does not require network.
+- PoE2: every configured share-code role — primary (`poe2.characterName` + `poe2.shareCode`/`share_code.txt`) plus `poe2.shareCodes` dictionary entries (`{ "<characterName>": "<shareCode>" }`). Full share codes are never returned (masked only). Each role's latest snapshot comes from `latestByCharacter`.
+- Use a returned `name` as `characterName` in `fetch_snapshot`, `pob_export` and `character`.
 
 ## Resources (6)
 
@@ -159,8 +179,12 @@ Both are disabled when `allowActions=false` / `POE1CN_ALLOW_ACTIONS=0`.
   No login, no POESESSID; the share code comes from the WeGame character share link
   ("人物链接") and is stable, though the API returns a rotated code on each fetch.
 - **Store**: `poe2_cn/data/snapshots/<YYYYMMDD-HHmmss>/raw/*.json` + `normalized/{summary,items}.json`,
-  index/latest/history JSONL. Items flatten to 15 equipment + 15 socketed + 6 tree jewels
+  index (`snapshots` + `latestByCharacter`)/latest/history JSONL. Items flatten to 15 equipment + 15 socketed + 6 tree jewels
   (counts depend on the character/league).
+- **Multi-role share codes**: configure `poe2.shareCodes = { "<characterName>": "<shareCode>" }` in `config.json`
+  (or `POE2_SHARE_CODES` JSON env). `fetch_snapshot {game:"poe2", characterName}` fetches that role;
+  `characters_list {game:"poe2"}` lists the dictionary; each role has its own `latestByCharacter` channel.
+  Rotated codes are stored under `poe2_cn/data/share_codes/<character>.txt`; the primary uses `data/share_code.txt`.
 - **No stash/bag**: `stash_tabs`/`stash_tab` with `game:"poe2"` always error; there is no
   public PoE2 stash API anywhere (the website only has the trade2 market).
 - **No PoE2 warehouse SQL** yet: use `history` for local changes.

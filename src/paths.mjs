@@ -60,14 +60,24 @@ export function indexPath(cfg) {
 
 export function readIndex(cfg) {
   const index = readJson(indexPath(cfg));
-  if (!index || !Array.isArray(index.snapshots)) return { schema: 0, snapshots: [] };
-  return index;
+  if (!index || !Array.isArray(index.snapshots)) return { schema: 0, snapshots: [], latestByCharacter: {} };
+  const latestByCharacter = {};
+  if (index.latestByCharacter && typeof index.latestByCharacter === 'object') {
+    for (const [name, id] of Object.entries(index.latestByCharacter)) {
+      if (name && id) latestByCharacter[String(name)] = String(id);
+    }
+  }
+  return { ...index, latestByCharacter };
 }
 
 export function listSnapshots(cfg) {
   return [...readIndex(cfg).snapshots].sort((a, b) =>
     String(b.snapshotId || '').localeCompare(String(a.snapshotId || ''))
   );
+}
+
+export function latestByCharacter(cfg) {
+  return readIndex(cfg).latestByCharacter || {};
 }
 
 export function latestSnapshotId(cfg) {
@@ -78,9 +88,45 @@ export function latestSnapshotId(cfg) {
   return ok.length > 0 ? ok[0].snapshotId : null;
 }
 
-export function resolveSnapshotId(cfg, requested) {
+/**
+ * Latest snapshot for one character channel. Uses index.latestByCharacter,
+ * then scans index entries / summaries newest-first (older index entries do not
+ * store characterName, so their summary is the fallback).
+ */
+export function latestSnapshotIdForCharacter(cfg, characterName) {
+  const wanted = String(characterName == null ? '' : characterName);
+  if (!wanted) return latestSnapshotId(cfg);
+  const index = readIndex(cfg);
+  const mapped = (index.latestByCharacter || {})[wanted];
+  if (mapped && exists(snapshotDir(cfg, mapped))) return mapped;
+  for (const entry of listSnapshots(cfg)) {
+    if (!entry || entry.ok === false || !entry.snapshotId) continue;
+    if (!exists(snapshotDir(cfg, entry.snapshotId))) continue;
+    if (entry.characterName && String(entry.characterName) === wanted) return entry.snapshotId;
+    try {
+      const summary = readSummary(cfg, entry.snapshotId);
+      const name = summary && summary.character && summary.character.name;
+      if (name && String(name) === wanted) return entry.snapshotId;
+    } catch {
+      // ignore unreadable summary and keep scanning
+    }
+  }
+  return null;
+}
+
+export function resolveSnapshotId(cfg, requested, { characterName } = {}) {
   const wanted = requested == null || requested === '' ? 'latest' : String(requested);
   if (wanted === 'latest') {
+    if (characterName) {
+      const id = latestSnapshotIdForCharacter(cfg, characterName);
+      if (!id) {
+        throw new Error(
+          'No snapshot found for character "' + String(characterName) +
+            '". Run fetch_snapshot with characterName (or import a bundle for that character) first.'
+        );
+      }
+      return id;
+    }
     const id = latestSnapshotId(cfg);
     if (!id) throw new Error('No snapshots found. Run the pipeline fetch first (tool fetch_snapshot).');
     return id;
