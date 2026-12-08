@@ -376,11 +376,34 @@ function buildTreeJewelItemText(entry, jewelMeta, translator, stats) {
   return lines.join('\n');
 }
 
-function buildSkillsXml(rawSkills, profile, translator, stats) {
+function buildSkillsXml(rawSkills, profile, translator, stats, keyDataSkills = []) {
   const groups = [];
-  const profileDpsSkills = (Array.isArray(profile?.skillsDps) ? profile.skillsDps : [])
-    .map((x) => ({ name: String(x?.name || '').toLowerCase(), dps: Number(x?.totalDps) || 0 }))
-    .filter((x) => x.name && !x.name.startsWith('player_melee_'));
+  const normalizeSkill = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  // DPS hints from the helper APIs: GetRoleProfile.skillsDps first, then the
+  // "关键数据" per-skill DPS (same internal names). Default attacks
+  // (player_melee_*) are kept but cannot be matched to a socketed gem group.
+  // Raw helper payloads use snake_case (total_dps, skills); the normalized
+  // summary uses camelCase (totalDps, skillsDps) — accept both shapes.
+  const profileSkills = Array.isArray(profile?.skillsDps)
+    ? profile.skillsDps
+    : Array.isArray(profile?.skills)
+      ? profile.skills
+      : [];
+  const dpsOf = (x) => Number(x?.totalDps ?? x?.total_dps ?? 0) || 0;
+  const dpsHints = [
+    ...profileSkills.map((x) => ({
+      rawName: String(x?.name || ''),
+      name: normalizeSkill(x?.name),
+      dps: dpsOf(x)
+    })),
+    ...(Array.isArray(keyDataSkills) ? keyDataSkills : []).map((x) => ({
+      rawName: String(x?.name || ''),
+      name: normalizeSkill(x?.name),
+      dps: dpsOf(x)
+    }))
+  ].filter((x) => x.name);
+  const matchableDpsSkills = dpsHints.filter((x) => !x.rawName.startsWith('player_melee_'));
+  const topHint = [...matchableDpsSkills].sort((a, b) => b.dps - a.dps)[0] || null;
 
   for (const sk of rawSkills || []) {
     const activeCn = sk.baseType || sk.typeLine || sk.name || '';
@@ -431,10 +454,13 @@ function buildSkillsXml(rawSkills, profile, translator, stats) {
         activeGem.name
       );
     let score = gemList.length * 10 + level;
-    const dpsHit = profileDpsSkills.find((p) => p.name.includes(slug) || slug.includes(p.name));
+    const dpsHit =
+      matchableDpsSkills.find((p) => p.name === slug) ||
+      matchableDpsSkills.find((p) => p.name && (p.name.includes(slug) || slug.includes(p.name)));
     if (dpsHit) {
-      score += 500 + Math.min(200, Math.round(dpsHit.dps / 1000));
+      score += 800 + Math.min(200, Math.round(dpsHit.dps / 1000));
     }
+    if (topHint && topHint.name === slug) score += 600;
     if (!isBuffOrAura && gemList.length >= 4) score += 100;
     if (isBuffOrAura) score -= 120;
 
@@ -451,6 +477,8 @@ function buildSkillsXml(rawSkills, profile, translator, stats) {
   });
 
   stats.skills = groups.length;
+  stats.mainSkillName = groups[mainSocketGroup - 1]?.label || null;
+  stats.dpsHints = dpsHints.map((h) => ({ name: h.rawName, dps: h.dps }));
 
   const skillLines = [
     '\t<Skills sortGemsByDPSField="CombinedDPS" activeSkillSet="1" sortGemsByDPS="true" defaultGemQuality="0" defaultGemLevel="normalMaximum" showSupportGemTypes="ALL">',
@@ -490,6 +518,7 @@ export function exportPoe2ToPobXml(cfg, { snapshot, characterName } = {}) {
   const jewelsRaw = readJson(path.join(rawDir, 'GetJewels.json')) || {};
   const talentRaw = readJson(path.join(rawDir, 'GetTalentTree.json')) || {};
   const profileRaw = readJson(path.join(rawDir, 'GetRoleProfile.json')) || {};
+  const keyDataRaw = readJson(path.join(rawDir, 'GetRoleKeyData.json')) || {};
 
   const charName = role.name || characterName || 'PoE2Character';
   const charLevel = Number(role.level) || 1;
@@ -603,7 +632,13 @@ export function exportPoe2ToPobXml(cfg, { snapshot, characterName } = {}) {
   }
 
   // --- 3. Skills ---
-  const skillsBuilt = buildSkillsXml(skillsRaw.skills || [], profileRaw.profile || profileRaw, translator, stats);
+  const skillsBuilt = buildSkillsXml(
+    skillsRaw.skills || [],
+    profileRaw.profile || profileRaw,
+    translator,
+    stats,
+    Array.isArray(keyDataRaw?.data?.skills) ? keyDataRaw.data.skills : []
+  );
 
   // --- 4. Campaign permanent quest_stats -> ConfigSet ---
   // PoE2 permanent campaign rewards (Life, Spirit, Elemental Resistances, etc.)
