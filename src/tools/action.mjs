@@ -12,6 +12,14 @@ const snapshotSchema = z
   .optional()
   .describe('"latest" (default) or a snapshot id such as 20261202-124925');
 
+const currencyToWealth = (currency) => ({
+  divine: currency && currency.divine != null ? currency.divine : null,
+  exalted: currency && currency.exalted != null ? currency.exalted : null,
+  yesterdayDivine: currency && currency.yesterdayDivine != null ? currency.yesterdayDivine : null,
+  yesterdayExalted: currency && currency.yesterdayExalted != null ? currency.yesterdayExalted : null,
+  source: 'GetSeasonCurrencySummary'
+});
+
 const maskCode = (value) => {
   const text = value == null ? '' : String(value);
   return text ? text.slice(0, 8) + '...' : null;
@@ -199,6 +207,97 @@ export function registerActionTools(server) {
         removed,
         registryFile: source.rolesRegistryPath(cfg),
         ...(removed ? {} : { hint: '该角色不在运行期注册表里（可能来自 config.poe2.shareCodes 或主分享码）' })
+      });
+    })
+  );
+
+  server.registerTool(
+    'poe2_wealth',
+    {
+      title: 'PoE2 season currency (divine / exalted orbs)',
+      description:
+        'PoE2 has no public stash/bag API, so the PoE1 "wealth = currency in stash" method does not apply. The WeGame ' +
+        'companion API exposes per-role season currency totals (the divine/exalted numbers the helper page shows); this tool ' +
+        'reads them from the newest snapshot, or asks the API live with live=true.',
+      inputSchema: {
+        characterName: z.string().optional().describe('PoE2 character channel (default: latest global PoE2 snapshot)'),
+        snapshot: snapshotSchema,
+        live: z.boolean().optional().describe('Query WeGame now instead of reading the newest snapshot (default false)')
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      if (!cfg.poe2.enabled) throw new Error('PoE2 is disabled in config (poe2.enabled=false / POE2_ENABLED=0)');
+      const store = await import('../poe2/store.mjs');
+      const source = await import('../poe2/source.mjs');
+      if (args.live) {
+        if (!cfg.allowActions) {
+          throw new Error('Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0).');
+        }
+        const live = await source.fetchSeasonCurrency(cfg, { characterName: args.characterName });
+        return json({
+          game: 'poe2',
+          ok: true,
+          live: true,
+          snapshotId: null,
+          characterName: live.characterName,
+          level: live.level,
+          className: live.className,
+          wealth: currencyToWealth(live),
+          fetchedAt: live.fetchedAt,
+          warnings: live.warnings
+        });
+      }
+      let snapshotId =
+        args.snapshot && args.snapshot !== 'latest'
+          ? args.snapshot
+          : store.latestPoe2SnapshotId(cfg, { characterName: args.characterName });
+      if (!snapshotId) throw new Error('No PoE2 snapshot yet for this character; fetch one first');
+      let summary = store.readPoe2Snapshot(cfg, snapshotId).summary || {};
+      const effectiveName = (summary.character && summary.character.name) || args.characterName || null;
+      // Older snapshots predate the currency endpoint: fall back to the newest
+      // snapshot of the same character that has it before asking the API.
+      if (!summary.wealth && effectiveName) {
+        const altId = store.latestPoe2SnapshotId(cfg, { characterName: effectiveName });
+        if (altId && altId !== snapshotId) {
+          const alt = store.readPoe2Snapshot(cfg, altId).summary || {};
+          if (alt.wealth) {
+            summary = alt;
+            snapshotId = altId;
+          }
+        }
+      }
+      // Still nothing and actions are allowed: read the live season totals.
+      if (!summary.wealth && cfg.allowActions) {
+        const live = await source.fetchSeasonCurrency(cfg, { characterName: effectiveName || args.characterName });
+        return json({
+          game: 'poe2',
+          ok: true,
+          live: true,
+          snapshotId,
+          characterName: live.characterName,
+          level: live.level,
+          className: live.className,
+          wealth: currencyToWealth(live),
+          fetchedAt: live.fetchedAt,
+          warnings: live.warnings
+        });
+      }
+      return json({
+        game: 'poe2',
+        ok: true,
+        live: false,
+        snapshotId,
+        characterName: (summary.character && summary.character.name) || args.characterName || null,
+        level: (summary.character && summary.character.level) || null,
+        className: (summary.character && summary.character.className) || null,
+        league: (summary.character && summary.character.league) || null,
+        wealth: summary.wealth || null,
+        generatedAt: summary.generatedAt || null,
+        fetchedAt: summary.fetchedAt || null,
+        ...(summary.wealth
+          ? {}
+          : { hint: '该快照没有赛季通货数据（旧快照或接口未返回）；用 live=true 或重新抓取快照' })
       });
     })
   );

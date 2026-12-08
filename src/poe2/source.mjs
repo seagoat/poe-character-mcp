@@ -29,6 +29,11 @@ export const POE2_ENDPOINTS = [
   'GetRoleSummary'
 ];
 
+// PoE2 has no public stash/bag API, so the PoE1 "wealth = currency in stash" method
+// cannot apply. The companion API still exposes season totals per role, which is
+// what the helper page shows next to the character: divine + exalted orbs.
+export const POE2_CURRENCY_ENDPOINT = 'GetSeasonCurrencySummary';
+
 // Desktop Chrome UA: the API rejects/tarpits some non-browser agents.
 const DESKTOP_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -446,6 +451,22 @@ export async function fetchPoe2Bundle(cfg, { shareCode, characterName } = {}) {
     await get(endpoint, identity);
   }
 
+  // Season currency totals (the helper page's divine/exalted numbers). Best effort:
+  // a currency hiccup must not fail an otherwise good character snapshot.
+  let currency = null;
+  try {
+    const currencyRaw = await requestJson(
+      cfg,
+      POE2_CURRENCY_ENDPOINT,
+      buildEndpointUrl(shareCodeUsed, POE2_CURRENCY_ENDPOINT, identity),
+      warnings
+    );
+    raw[POE2_CURRENCY_ENDPOINT] = currencyRaw;
+    currency = currencyFromRaw(currencyRaw);
+  } catch (error) {
+    warnings.push('GetSeasonCurrencySummary failed: ' + (error && error.message ? error.message : String(error)));
+  }
+
   // The API rotates the share code; persist the newest one atomically. With a
   // multi-role dictionary the rotated code is stored per character.
   const rawReturned = raw.GetRoleInfo ? raw.GetRoleInfo.share_code : null;
@@ -477,7 +498,61 @@ export async function fetchPoe2Bundle(cfg, { shareCode, characterName } = {}) {
     role,
     openid: identity.openid,
     roleId: identity.role_id,
+    currency,
     raw,
+    warnings
+  };
+}
+
+/** Map a GetSeasonCurrencySummary payload onto the local wealth vocabulary. */
+export function currencyFromRaw(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const number = (value) => {
+    if (value == null || value === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const divine = number(payload.total_divine_count);
+  const exalted = number(payload.total_exalted_count);
+  if (divine == null && exalted == null) return null;
+  return {
+    divine,
+    exalted,
+    yesterdayDivine: number(payload.yesterday_divine_count),
+    yesterdayExalted: number(payload.yesterday_exalted_count),
+    source: POE2_CURRENCY_ENDPOINT
+  };
+}
+
+/**
+ * Live season currency for one role (no snapshot involved): GetRoleInfo for the
+ * identity, then GetSeasonCurrencySummary. Used by the poe2_wealth tool when the
+ * caller wants numbers fresher than the newest snapshot.
+ */
+export async function fetchSeasonCurrency(cfg, { characterName } = {}) {
+  const target = resolveShareTarget(cfg, characterName);
+  const warnings = [];
+  const info = await requestJson(cfg, 'GetRoleInfo', buildEndpointUrl(target.shareCode, 'GetRoleInfo', {}), warnings);
+  const role = info && info.role ? info.role : null;
+  if (!role || role.openid == null || role.role_id == null) {
+    throw new Error('PoE2 API GetRoleInfo returned no usable role block (openid/role_id missing)');
+  }
+  const identity = { openid: String(role.openid), role_id: String(role.role_id) };
+  await sleep(Number(cfg && cfg.poe2 && cfg.poe2.fetchDelayMs) || 0);
+  const raw = await requestJson(
+    cfg,
+    POE2_CURRENCY_ENDPOINT,
+    buildEndpointUrl(target.shareCode, POE2_CURRENCY_ENDPOINT, identity),
+    warnings
+  );
+  const currency = currencyFromRaw(raw);
+  if (!currency) throw new Error('GetSeasonCurrencySummary returned no currency counts');
+  return {
+    ...currency,
+    characterName: target.characterName || (role.name ? String(role.name) : null),
+    level: role.level == null ? null : Number(role.level),
+    className: role.class_name || null,
+    fetchedAt: new Date().toISOString(),
     warnings
   };
 }

@@ -27,7 +27,8 @@ const RAW_ENDPOINTS = [
   'GetJewels',
   'GetTalentTree',
   'GetRoleProfile',
-  'GetRoleSummary'
+  'GetRoleSummary',
+  'GetSeasonCurrencySummary'
 ];
 
 // Only these item kinds are diffed between snapshots (socketed runes/jewels
@@ -435,6 +436,8 @@ function characterHistoryRow(summary, snapshotId, time, shareCodeMasked) {
     talentNodeCount: counts.talentNodes == null ? null : counts.talentNodes,
     weaponSet1Nodes: counts.weaponSet1Nodes == null ? null : counts.weaponSet1Nodes,
     weaponSet2Nodes: counts.weaponSet2Nodes == null ? null : counts.weaponSet2Nodes,
+    divine: summary.wealth && summary.wealth.divine != null ? summary.wealth.divine : null,
+    exalted: summary.wealth && summary.wealth.exalted != null ? summary.wealth.exalted : null,
     shareCodeMasked: shareCodeMasked || null
   };
 }
@@ -506,6 +509,7 @@ export function savePoe2Snapshot(cfg, bundle) {
     league: (summary.character && summary.character.league) || (cfg.poe2 && cfg.poe2.league) || null,
     errors: [],
     counts: summary.counts,
+    wealth: summary.wealth || null,
     shareCodeMasked,
     fetchedAt: bundle.fetchedAt || null,
     previousSnapshotId

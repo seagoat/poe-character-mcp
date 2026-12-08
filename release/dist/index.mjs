@@ -2484,9 +2484,12 @@ var init_data = __esm({
 // src/poe2/source.mjs
 var source_exports = {};
 __export(source_exports, {
+  POE2_CURRENCY_ENDPOINT: () => POE2_CURRENCY_ENDPOINT,
   POE2_ENDPOINTS: () => POE2_ENDPOINTS,
+  currencyFromRaw: () => currencyFromRaw,
   fetchPoe2Bundle: () => fetchPoe2Bundle,
   fetchPoe2Role: () => fetchPoe2Role,
+  fetchSeasonCurrency: () => fetchSeasonCurrency,
   listShareTargets: () => listShareTargets,
   maskShareCode: () => maskShareCode,
   normalizeShareCode: () => normalizeShareCode,
@@ -2846,6 +2849,19 @@ async function fetchPoe2Bundle(cfg, { shareCode, characterName } = {}) {
   for (const endpoint of POE2_ENDPOINTS.slice(1)) {
     await get(endpoint, identity);
   }
+  let currency = null;
+  try {
+    const currencyRaw = await requestJson(
+      cfg,
+      POE2_CURRENCY_ENDPOINT,
+      buildEndpointUrl(shareCodeUsed, POE2_CURRENCY_ENDPOINT, identity),
+      warnings
+    );
+    raw[POE2_CURRENCY_ENDPOINT] = currencyRaw;
+    currency = currencyFromRaw(currencyRaw);
+  } catch (error63) {
+    warnings.push("GetSeasonCurrencySummary failed: " + (error63 && error63.message ? error63.message : String(error63)));
+  }
   const rawReturned = raw.GetRoleInfo ? raw.GetRoleInfo.share_code : null;
   const shareCodeReturned = rawReturned ? String(rawReturned) : null;
   const file2 = target && target.shareCodeFile ? target.shareCodeFile : shareCodeFilePath(cfg);
@@ -2873,7 +2889,53 @@ async function fetchPoe2Bundle(cfg, { shareCode, characterName } = {}) {
     role,
     openid: identity.openid,
     roleId: identity.role_id,
+    currency,
     raw,
+    warnings
+  };
+}
+function currencyFromRaw(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const number7 = (value) => {
+    if (value == null || value === "") return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const divine = number7(payload.total_divine_count);
+  const exalted = number7(payload.total_exalted_count);
+  if (divine == null && exalted == null) return null;
+  return {
+    divine,
+    exalted,
+    yesterdayDivine: number7(payload.yesterday_divine_count),
+    yesterdayExalted: number7(payload.yesterday_exalted_count),
+    source: POE2_CURRENCY_ENDPOINT
+  };
+}
+async function fetchSeasonCurrency(cfg, { characterName } = {}) {
+  const target = resolveShareTarget(cfg, characterName);
+  const warnings = [];
+  const info = await requestJson(cfg, "GetRoleInfo", buildEndpointUrl(target.shareCode, "GetRoleInfo", {}), warnings);
+  const role = info && info.role ? info.role : null;
+  if (!role || role.openid == null || role.role_id == null) {
+    throw new Error("PoE2 API GetRoleInfo returned no usable role block (openid/role_id missing)");
+  }
+  const identity = { openid: String(role.openid), role_id: String(role.role_id) };
+  await sleep2(Number(cfg && cfg.poe2 && cfg.poe2.fetchDelayMs) || 0);
+  const raw = await requestJson(
+    cfg,
+    POE2_CURRENCY_ENDPOINT,
+    buildEndpointUrl(target.shareCode, POE2_CURRENCY_ENDPOINT, identity),
+    warnings
+  );
+  const currency = currencyFromRaw(raw);
+  if (!currency) throw new Error("GetSeasonCurrencySummary returned no currency counts");
+  return {
+    ...currency,
+    characterName: target.characterName || (role.name ? String(role.name) : null),
+    level: role.level == null ? null : Number(role.level),
+    className: role.class_name || null,
+    fetchedAt: (/* @__PURE__ */ new Date()).toISOString(),
     warnings
   };
 }
@@ -2912,7 +2974,7 @@ async function fetchPoe2Role(cfg) {
     };
   }
 }
-var API_BASE, POE2_ENDPOINTS, DESKTOP_UA, REQUEST_HEADERS;
+var API_BASE, POE2_ENDPOINTS, POE2_CURRENCY_ENDPOINT, DESKTOP_UA, REQUEST_HEADERS;
 var init_source = __esm({
   "src/poe2/source.mjs"() {
     API_BASE = "https://www.wegame.com.cn/api/v1/wegame.pallas.poe2.Profile";
@@ -2925,6 +2987,7 @@ var init_source = __esm({
       "GetRoleProfile",
       "GetRoleSummary"
     ];
+    POE2_CURRENCY_ENDPOINT = "GetSeasonCurrencySummary";
     DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     REQUEST_HEADERS = {
       "User-Agent": DESKTOP_UA,
@@ -3253,6 +3316,18 @@ function normalizePoe2(bundle) {
     if (slot && slot.type) jewel.jewelType = String(slot.type);
     if (slot && slot.radius != null) jewel.radius = toNumber(slot.radius);
   }
+  const currencyRaw = asObject(bundle.currency) || asObject(raw.GetSeasonCurrencySummary);
+  const wealth = currencyRaw ? {
+    divine: toNumber(currencyRaw.divine != null ? currencyRaw.divine : currencyRaw.total_divine_count),
+    exalted: toNumber(currencyRaw.exalted != null ? currencyRaw.exalted : currencyRaw.total_exalted_count),
+    yesterdayDivine: toNumber(
+      currencyRaw.yesterdayDivine != null ? currencyRaw.yesterdayDivine : currencyRaw.yesterday_divine_count
+    ),
+    yesterdayExalted: toNumber(
+      currencyRaw.yesterdayExalted != null ? currencyRaw.yesterdayExalted : currencyRaw.yesterday_exalted_count
+    ),
+    source: "GetSeasonCurrencySummary"
+  } : null;
   const profile = profileBlock(raw.GetRoleProfile, raw.GetRoleSummary);
   const counts = {
     equipment: equipment.length,
@@ -3295,6 +3370,7 @@ function normalizePoe2(bundle) {
     jewels,
     talents,
     profile,
+    wealth,
     warnings
   };
   return { summary, items };
@@ -3657,6 +3733,8 @@ function characterHistoryRow(summary, snapshotId, time5, shareCodeMasked) {
     talentNodeCount: counts.talentNodes == null ? null : counts.talentNodes,
     weaponSet1Nodes: counts.weaponSet1Nodes == null ? null : counts.weaponSet1Nodes,
     weaponSet2Nodes: counts.weaponSet2Nodes == null ? null : counts.weaponSet2Nodes,
+    divine: summary.wealth && summary.wealth.divine != null ? summary.wealth.divine : null,
+    exalted: summary.wealth && summary.wealth.exalted != null ? summary.wealth.exalted : null,
     shareCodeMasked: shareCodeMasked || null
   };
 }
@@ -3710,6 +3788,7 @@ function savePoe2Snapshot(cfg, bundle) {
     league: summary.character && summary.character.league || cfg.poe2 && cfg.poe2.league || null,
     errors: [],
     counts: summary.counts,
+    wealth: summary.wealth || null,
     shareCodeMasked,
     fetchedAt: bundle.fetchedAt || null,
     previousSnapshotId
@@ -3742,7 +3821,8 @@ var init_store = __esm({
       "GetJewels",
       "GetTalentTree",
       "GetRoleProfile",
-      "GetRoleSummary"
+      "GetRoleSummary",
+      "GetSeasonCurrencySummary"
     ];
     TRACKED_KINDS = /* @__PURE__ */ new Set(["equipment", "tree"]);
     HISTORY_NAMES = /* @__PURE__ */ new Set(["character", "items"]);
@@ -52656,6 +52736,13 @@ async function runSyncTranslate(cfg, { force = false, offline = false } = {}) {
 
 // src/tools/action.mjs
 var snapshotSchema2 = external_exports.string().optional().describe('"latest" (default) or a snapshot id such as 20261202-124925');
+var currencyToWealth = (currency) => ({
+  divine: currency && currency.divine != null ? currency.divine : null,
+  exalted: currency && currency.exalted != null ? currency.exalted : null,
+  yesterdayDivine: currency && currency.yesterdayDivine != null ? currency.yesterdayDivine : null,
+  yesterdayExalted: currency && currency.yesterdayExalted != null ? currency.yesterdayExalted : null,
+  source: "GetSeasonCurrencySummary"
+});
 var maskCode = (value) => {
   const text = value == null ? "" : String(value);
   return text ? text.slice(0, 8) + "..." : null;
@@ -52812,6 +52899,85 @@ function registerActionTools(server) {
         removed,
         registryFile: source.rolesRegistryPath(cfg),
         ...removed ? {} : { hint: "\u8BE5\u89D2\u8272\u4E0D\u5728\u8FD0\u884C\u671F\u6CE8\u518C\u8868\u91CC\uFF08\u53EF\u80FD\u6765\u81EA config.poe2.shareCodes \u6216\u4E3B\u5206\u4EAB\u7801\uFF09" }
+      });
+    })
+  );
+  server.registerTool(
+    "poe2_wealth",
+    {
+      title: "PoE2 season currency (divine / exalted orbs)",
+      description: 'PoE2 has no public stash/bag API, so the PoE1 "wealth = currency in stash" method does not apply. The WeGame companion API exposes per-role season currency totals (the divine/exalted numbers the helper page shows); this tool reads them from the newest snapshot, or asks the API live with live=true.',
+      inputSchema: {
+        characterName: external_exports.string().optional().describe("PoE2 character channel (default: latest global PoE2 snapshot)"),
+        snapshot: snapshotSchema2,
+        live: external_exports.boolean().optional().describe("Query WeGame now instead of reading the newest snapshot (default false)")
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      if (!cfg.poe2.enabled) throw new Error("PoE2 is disabled in config (poe2.enabled=false / POE2_ENABLED=0)");
+      const store = await Promise.resolve().then(() => (init_store(), store_exports));
+      const source = await Promise.resolve().then(() => (init_source(), source_exports));
+      if (args.live) {
+        if (!cfg.allowActions) {
+          throw new Error("Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0).");
+        }
+        const live = await source.fetchSeasonCurrency(cfg, { characterName: args.characterName });
+        return json2({
+          game: "poe2",
+          ok: true,
+          live: true,
+          snapshotId: null,
+          characterName: live.characterName,
+          level: live.level,
+          className: live.className,
+          wealth: currencyToWealth(live),
+          fetchedAt: live.fetchedAt,
+          warnings: live.warnings
+        });
+      }
+      let snapshotId = args.snapshot && args.snapshot !== "latest" ? args.snapshot : store.latestPoe2SnapshotId(cfg, { characterName: args.characterName });
+      if (!snapshotId) throw new Error("No PoE2 snapshot yet for this character; fetch one first");
+      let summary = store.readPoe2Snapshot(cfg, snapshotId).summary || {};
+      const effectiveName = summary.character && summary.character.name || args.characterName || null;
+      if (!summary.wealth && effectiveName) {
+        const altId = store.latestPoe2SnapshotId(cfg, { characterName: effectiveName });
+        if (altId && altId !== snapshotId) {
+          const alt = store.readPoe2Snapshot(cfg, altId).summary || {};
+          if (alt.wealth) {
+            summary = alt;
+            snapshotId = altId;
+          }
+        }
+      }
+      if (!summary.wealth && cfg.allowActions) {
+        const live = await source.fetchSeasonCurrency(cfg, { characterName: effectiveName || args.characterName });
+        return json2({
+          game: "poe2",
+          ok: true,
+          live: true,
+          snapshotId,
+          characterName: live.characterName,
+          level: live.level,
+          className: live.className,
+          wealth: currencyToWealth(live),
+          fetchedAt: live.fetchedAt,
+          warnings: live.warnings
+        });
+      }
+      return json2({
+        game: "poe2",
+        ok: true,
+        live: false,
+        snapshotId,
+        characterName: summary.character && summary.character.name || args.characterName || null,
+        level: summary.character && summary.character.level || null,
+        className: summary.character && summary.character.className || null,
+        league: summary.character && summary.character.league || null,
+        wealth: summary.wealth || null,
+        generatedAt: summary.generatedAt || null,
+        fetchedAt: summary.fetchedAt || null,
+        ...summary.wealth ? {} : { hint: "\u8BE5\u5FEB\u7167\u6CA1\u6709\u8D5B\u5B63\u901A\u8D27\u6570\u636E\uFF08\u65E7\u5FEB\u7167\u6216\u63A5\u53E3\u672A\u8FD4\u56DE\uFF09\uFF1B\u7528 live=true \u6216\u91CD\u65B0\u6293\u53D6\u5FEB\u7167" }
       });
     })
   );

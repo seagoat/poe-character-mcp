@@ -393,6 +393,24 @@ export function normalizePoe2(bundle) {
     if (slot && slot.radius != null) jewel.radius = toNumber(slot.radius);
   }
 
+  // --- season wealth (divine/exalted orbs) --------------------------------
+  // PoE2 has no stash API; the companion API's season currency totals are the
+  // closest equivalent to PoE1 liquid wealth.
+  const currencyRaw = asObject(bundle.currency) || asObject(raw.GetSeasonCurrencySummary);
+  const wealth = currencyRaw
+    ? {
+        divine: toNumber(currencyRaw.divine != null ? currencyRaw.divine : currencyRaw.total_divine_count),
+        exalted: toNumber(currencyRaw.exalted != null ? currencyRaw.exalted : currencyRaw.total_exalted_count),
+        yesterdayDivine: toNumber(
+          currencyRaw.yesterdayDivine != null ? currencyRaw.yesterdayDivine : currencyRaw.yesterday_divine_count
+        ),
+        yesterdayExalted: toNumber(
+          currencyRaw.yesterdayExalted != null ? currencyRaw.yesterdayExalted : currencyRaw.yesterday_exalted_count
+        ),
+        source: 'GetSeasonCurrencySummary'
+      }
+    : null;
+
   // --- role / counts ------------------------------------------------------
   const profile = profileBlock(raw.GetRoleProfile, raw.GetRoleSummary);
   const counts = {
@@ -439,6 +457,7 @@ export function normalizePoe2(bundle) {
     jewels,
     talents,
     profile,
+    wealth,
     warnings
   };
 
