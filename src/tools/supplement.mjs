@@ -66,7 +66,9 @@ const entitiesSchema = z
       .optional()
       .describe('Animate Guardian gear (stored; not written into the XML yet)'),
     grafts: z.array(z.any()).optional().describe('Graft / mercenary entities (stored only)'),
-    mercenary: z.any().optional().describe('Mercenary description (stored only)')
+    mercenary: z.any().optional().describe('Mercenary description (stored only)'),
+    weaponSetNotes: z.string().nullable().optional().describe('PoE2 Weapon Set I/II usage notes (stored only)'),
+    spiritNotes: z.string().nullable().optional().describe('PoE2 Spirit reservation allocation notes (stored only)')
   })
   .describe('Cloud-API-missing entities');
 

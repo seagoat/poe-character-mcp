@@ -4609,7 +4609,9 @@ var init_talent = __esm({
 var history_report_exports = {};
 __export(history_report_exports, {
   characterDiff: () => characterDiff,
-  characterTimeline: () => characterTimeline
+  characterTimeline: () => characterTimeline,
+  poe2CharacterDiff: () => poe2CharacterDiff,
+  poe2CharacterTimeline: () => poe2CharacterTimeline
 });
 function defaultCharacter(cfg) {
   const latest = latestByCharacter(cfg) || {};
@@ -4921,11 +4923,239 @@ function characterDiff(cfg, { characterName, from, to } = {}) {
   result.text = sections.join("\n");
   return result;
 }
+function resolvePoe2Character(cfg, requested) {
+  const trimmed = requested && String(requested).trim() ? String(requested).trim() : "";
+  if (trimmed) return trimmed;
+  const rows = readPoe2History(cfg, "character");
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    if (rows[i]?.characterName) return String(rows[i].characterName);
+  }
+  const latest = listPoe2Snapshots(cfg).find((entry) => entry && entry.ok !== false && entry.characterName);
+  if (latest?.characterName) return String(latest.characterName);
+  throw new Error("\u65E0\u6CD5\u786E\u5B9A PoE2 \u89D2\u8272\uFF1A\u6682\u65E0\u672C\u5730 PoE2 \u5FEB\u7167");
+}
+function poe2CharacterTimeline(cfg, { characterName, limit = 10 } = {}) {
+  const name = resolvePoe2Character(cfg, characterName);
+  const max = Math.max(2, Math.min(60, Number(limit) || 10));
+  const rawRows = readPoe2History(cfg, "character").filter(
+    (row) => row && String(row.characterName || "") === name && row.snapshotId
+  );
+  const byId = /* @__PURE__ */ new Map();
+  for (const row of rawRows) {
+    byId.set(String(row.snapshotId), row);
+  }
+  const sortedNewest = [...byId.values()].sort((a, b) => String(b.snapshotId).localeCompare(String(a.snapshotId))).slice(0, max);
+  if (sortedNewest.length === 0) {
+    return {
+      ok: false,
+      game: "poe2",
+      characterName: name,
+      snapshots: [],
+      error: `PoE2 \u672C\u5730\u5386\u53F2\u91CC\u6CA1\u6709\u89D2\u8272\u300C${name}\u300D\u7684\u5FEB\u7167`
+    };
+  }
+  const enriched = sortedNewest.map((row) => ({
+    snapshotId: String(row.snapshotId),
+    time: row.time ?? null,
+    level: row.level == null ? null : Number(row.level),
+    league: row.league ?? null,
+    passiveNodes: row.talentNodeCount == null ? null : Number(row.talentNodeCount),
+    weaponSet1Nodes: row.weaponSet1Nodes == null ? null : Number(row.weaponSet1Nodes),
+    weaponSet2Nodes: row.weaponSet2Nodes == null ? null : Number(row.weaponSet2Nodes),
+    gems: row.skillCount == null ? null : Number(row.skillCount),
+    treeJewels: row.treeJewelCount == null ? null : Number(row.treeJewelCount),
+    // PoE2 WeGame API exposes no stash/currency; never fabricate or reuse PoE1 wealth.
+    divine: null,
+    chaos: null,
+    metrics: null,
+    gearKeys: row.equipmentKeys && typeof row.equipmentKeys === "object" ? row.equipmentKeys : {}
+  }));
+  const ascending = [...enriched].reverse();
+  for (let i = 1; i < ascending.length; i += 1) {
+    const prev = ascending[i - 1];
+    const now = ascending[i];
+    const changedSlots = [];
+    for (const slot of /* @__PURE__ */ new Set([...Object.keys(prev.gearKeys), ...Object.keys(now.gearKeys)])) {
+      if (prev.gearKeys[slot] !== now.gearKeys[slot]) changedSlots.push(slot);
+    }
+    now.delta = {
+      level: now.level != null && prev.level != null ? now.level - prev.level : null,
+      nodes: now.passiveNodes != null && prev.passiveNodes != null ? now.passiveNodes - prev.passiveNodes : null,
+      gems: now.gems != null && prev.gems != null ? now.gems - prev.gems : null,
+      divine: null,
+      chaos: null,
+      gearSlots: changedSlots
+    };
+  }
+  const lines = [`PoE2 \u89D2\u8272 ${name} \u7684\u5FEB\u7167\u65F6\u95F4\u7EBF\uFF08\u65B0\u2192\u65E7\uFF0C\u5171 ${enriched.length} \u4E2A\uFF1BWeGame \u65E0\u4ED3\u5E93\u901A\u8D27\u63A5\u53E3\uFF09\uFF1A`];
+  for (const row of enriched) {
+    const delta = row.delta;
+    const bits = [];
+    if (delta) {
+      if (delta.gearSlots.length) bits.push(`\u88C5\u5907\u6362 ${delta.gearSlots.join("/")}`);
+      if (delta.nodes) bits.push(`\u5929\u8D4B ${delta.nodes > 0 ? "+" : ""}${delta.nodes}`);
+      if (delta.gems) bits.push(`\u6280\u80FD ${delta.gems > 0 ? "+" : ""}${delta.gems}`);
+      if (delta.level) bits.push(`\u7B49\u7EA7 ${delta.level > 0 ? "+" : ""}${delta.level}`);
+    }
+    lines.push(
+      `- ${row.snapshotId} ${row.time ?? ""} Lv${row.level ?? "?"} \xB7 \u5929\u8D4B ${row.passiveNodes ?? "?"} \xB7 \u6280\u80FD ${row.gems ?? "?"}` + (bits.length ? `  \u2190 \u53D8\u5316\uFF1A${bits.join("\uFF0C")}` : "  \u2190 \u65E0\u53D8\u5316")
+    );
+  }
+  return {
+    ok: true,
+    game: "poe2",
+    characterName: name,
+    count: enriched.length,
+    snapshots: enriched,
+    text: lines.join("\n")
+  };
+}
+function poe2CharacterDiff(cfg, { characterName, from, to } = {}) {
+  const name = resolvePoe2Character(cfg, characterName);
+  const charSnapshots = listPoe2Snapshots(cfg).filter(
+    (entry) => entry && entry.ok !== false && String(entry.characterName || "") === name && entry.snapshotId
+  );
+  const toId = to && to !== "latest" ? String(to) : charSnapshots[0]?.snapshotId ?? null;
+  const fromId = from && from !== "latest" ? String(from) : charSnapshots.find((entry) => String(entry.snapshotId) !== toId)?.snapshotId ?? null;
+  if (!fromId || !toId) {
+    throw new Error(`PoE2 \u89D2\u8272\u300C${name}\u300D\u5FEB\u7167\u4E0D\u8DB3\u4E24\u4E2A\uFF0C\u65E0\u6CD5\u5BF9\u6BD4`);
+  }
+  const snapBefore = readPoe2Snapshot(cfg, fromId, { characterName: name });
+  const snapAfter = readPoe2Snapshot(cfg, toId, { characterName: name });
+  const sumBefore = snapBefore.summary || {};
+  const sumAfter = snapAfter.summary || {};
+  const result = {
+    ok: true,
+    game: "poe2",
+    characterName: name,
+    from: fromId,
+    to: toId,
+    gear: [],
+    passives: { added: [], removed: [], masteryChanged: [] },
+    skills: { added: [], removed: [], changed: [] },
+    wealth: [],
+    wealthComparable: false
+  };
+  const gearBefore = /* @__PURE__ */ new Map();
+  for (const item of sumBefore.equipment || []) {
+    if (item?.slot) gearBefore.set(item.slot, item);
+  }
+  const gearAfter = /* @__PURE__ */ new Map();
+  for (const item of sumAfter.equipment || []) {
+    if (item?.slot) gearAfter.set(item.slot, item);
+  }
+  const rawGear = [];
+  for (const slot of /* @__PURE__ */ new Set([...gearBefore.keys(), ...gearAfter.keys()])) {
+    const before = gearBefore.get(slot) ?? null;
+    const after = gearAfter.get(slot) ?? null;
+    if ((before?.itemKey ?? "") === (after?.itemKey ?? "")) continue;
+    rawGear.push({
+      slot,
+      itemKeyFrom: before?.itemKey ?? null,
+      itemKeyTo: after?.itemKey ?? null,
+      from: before ? { name: before.name || before.typeLine, typeLine: before.typeLine, ilvl: before.ilvl ?? null, links: null } : null,
+      to: after ? { name: after.name || after.typeLine, typeLine: after.typeLine, ilvl: after.ilvl ?? null, links: null } : null
+    });
+  }
+  const consumed = /* @__PURE__ */ new Set();
+  for (let i = 0; i < rawGear.length; i += 1) {
+    if (consumed.has(i)) continue;
+    const a = rawGear[i];
+    let paired = false;
+    for (let j = i + 1; j < rawGear.length; j += 1) {
+      if (consumed.has(j)) continue;
+      const b = rawGear[j];
+      if (a.itemKeyFrom && a.itemKeyTo && b.itemKeyFrom === a.itemKeyTo && b.itemKeyTo === a.itemKeyFrom) {
+        result.gear.push({ slots: [a.slot, b.slot], swap: true, from: a.from, to: a.to });
+        consumed.add(j);
+        paired = true;
+        break;
+      }
+    }
+    if (!paired) {
+      result.gear.push({ slot: a.slot, from: a.from, to: a.to });
+    }
+  }
+  const hashesBefore = new Set((sumBefore.talents?.hashes || []).map(Number));
+  const hashesAfter = new Set((sumAfter.talents?.hashes || []).map(Number));
+  for (const nodeId of hashesAfter) {
+    if (!hashesBefore.has(nodeId)) result.passives.added.push({ nodeId, name: null, kind: "talent" });
+  }
+  for (const nodeId of hashesBefore) {
+    if (!hashesAfter.has(nodeId)) result.passives.removed.push({ nodeId, name: null, kind: "talent" });
+  }
+  const skillMap = (summary) => {
+    const map2 = /* @__PURE__ */ new Map();
+    for (const sk of summary.skills || []) {
+      const label = sk?.name || sk?.id;
+      if (!label) continue;
+      const supports = Array.isArray(sk.supports) ? sk.supports.map((s) => s?.name || s?.id).filter(Boolean).sort().join("+") : "";
+      map2.set(String(label), {
+        slot: sk.slot || "Skill",
+        gem: String(label),
+        level: sk.level ?? null,
+        quality: sk.quality ?? null,
+        supports
+      });
+    }
+    return map2;
+  };
+  const skillsBefore = skillMap(sumBefore);
+  const skillsAfter = skillMap(sumAfter);
+  for (const [key, sk] of skillsAfter) {
+    const before = skillsBefore.get(key);
+    if (!before) {
+      result.skills.added.push({ slot: sk.slot, gem: sk.gem, level: sk.level, quality: sk.quality });
+    } else if (before.level !== sk.level || before.quality !== sk.quality || before.supports !== sk.supports) {
+      result.skills.changed.push({
+        slot: sk.slot,
+        gem: sk.gem,
+        from: { level: before.level, quality: before.quality },
+        to: { level: sk.level, quality: sk.quality }
+      });
+    }
+  }
+  for (const [key, sk] of skillsBefore) {
+    if (!skillsAfter.has(key)) {
+      result.skills.removed.push({ slot: sk.slot, gem: sk.gem });
+    }
+  }
+  const sections = [`[PoE2] ${name}\uFF1A${fromId} \u2192 ${toId}`];
+  if (result.gear.length === 0) {
+    sections.push("\u88C5\u5907\uFF1A\u65E0\u53D8\u5316");
+  } else {
+    sections.push(`\u88C5\u5907\uFF08${result.gear.length} \u5904\u53D8\u5316\uFF09\uFF1A`);
+    for (const item of result.gear) {
+      const describe4 = (entry) => entry ? `${entry.name ?? entry.typeLine}` : "\uFF08\u7A7A\uFF09";
+      if (item.swap) {
+        sections.push(`- ${item.slots.join(" \u2194 ")} \u4E92\u6362\uFF1A${describe4(item.from)} \u2194 ${describe4(item.to)}`);
+      } else {
+        sections.push(`- ${item.slot}\uFF1A${describe4(item.from)} \u2192 ${describe4(item.to)}`);
+      }
+    }
+  }
+  if (!result.passives.added.length && !result.passives.removed.length) {
+    sections.push("\u5929\u8D4B\uFF1A\u65E0\u53D8\u5316");
+  } else {
+    sections.push(`\u5929\u8D4B\uFF1A\u65B0\u589E ${result.passives.added.length} \u70B9\uFF0C\u9000\u51FA ${result.passives.removed.length} \u70B9`);
+  }
+  if (!result.skills.added.length && !result.skills.removed.length && !result.skills.changed.length) {
+    sections.push("\u6280\u80FD\uFF1A\u65E0\u53D8\u5316");
+  } else {
+    for (const sk of result.skills.added) sections.push(`\u6280\u80FD\u65B0\u589E\uFF1A${sk.gem} Lv${sk.level ?? "?"}`);
+    for (const sk of result.skills.removed) sections.push(`\u6280\u80FD\u79FB\u9664\uFF1A${sk.gem}`);
+    for (const sk of result.skills.changed) sections.push(`\u6280\u80FD\u53D8\u5316\uFF1A${sk.gem} Lv${sk.from.level ?? "?"}\u2192${sk.to.level ?? "?"}`);
+  }
+  sections.push("\u901A\u8D27\uFF1APoE2 WeGame \u63A5\u53E3\u4E0D\u542B\u4ED3\u5E93/\u901A\u8D27\u6570\u636E");
+  result.text = sections.join("\n");
+  return result;
+}
 var MAX_ROWS;
 var init_history_report = __esm({
   "src/history-report.mjs"() {
     init_warehouse();
     init_paths();
+    init_store();
     MAX_ROWS = 500;
   }
 });
@@ -5732,7 +5962,16 @@ function normalizeEntities(input2 = {}) {
   const spectres = Array.isArray(input2.spectres) ? input2.spectres.map((entry) => typeof entry === "string" ? { id: entry } : { id: entry?.id, name: entry?.name ?? null }).filter((entry) => entry.id).slice(0, MAX_SPECTRES) : [];
   const animateGuardian = Array.isArray(input2.animateGuardian) ? input2.animateGuardian.map((entry) => ({ slot: entry?.slot ?? null, itemText: entry?.itemText ?? null, name: entry?.name ?? null })).filter((entry) => entry.slot || entry.itemText) : [];
   const grafts = Array.isArray(input2.grafts) ? input2.grafts : [];
-  return { spectres, animateGuardian, grafts, mercenary: input2.mercenary ?? null };
+  const weaponSetNotes = typeof input2.weaponSetNotes === "string" && input2.weaponSetNotes.trim() ? input2.weaponSetNotes.trim() : null;
+  const spiritNotes = typeof input2.spiritNotes === "string" && input2.spiritNotes.trim() ? input2.spiritNotes.trim() : null;
+  return {
+    spectres,
+    animateGuardian,
+    grafts,
+    mercenary: input2.mercenary ?? null,
+    ...weaponSetNotes ? { weaponSetNotes } : {},
+    ...spiritNotes ? { spiritNotes } : {}
+  };
 }
 function normalizeConfigInputs(input2 = {}) {
   const out = {};
@@ -6017,9 +6256,9 @@ function applySupplementToXml(xml, supplement) {
   applied.extraTreeNodes = extra.added;
   return { xml: out, applied, skipped };
 }
-function mergeIntoPobFile(cfg, { filePath, snapshot, game = "poe1" }) {
+function mergeIntoPobFile(cfg, { filePath, snapshot, game = "poe1", characterName: explicitCharName = null }) {
   if (!filePath) return { found: false, characterName: null, reason: "no export path" };
-  const characterName = characterNameForSnapshot(cfg, snapshot);
+  const characterName = explicitCharName || (game === "poe1" ? characterNameForSnapshot(cfg, snapshot) : null);
   if (!characterName) return { found: false, characterName: null, reason: "snapshot has no character name" };
   const supplement = loadSupplement(cfg, { game, characterName });
   if (!supplement.updatedAt) {
@@ -6055,6 +6294,1204 @@ var init_supplement = __esm({
   }
 });
 
+// src/poe2/translate.mjs
+import fs14 from "node:fs";
+import path15 from "node:path";
+function normalizeKey(text) {
+  if (text == null) return "";
+  let s = String(text);
+  try {
+    s = s.normalize("NFKC");
+  } catch {
+  }
+  return s.replace(/\s+/g, " ").trim();
+}
+function stripPoe2Markup(text) {
+  if (!text) return "";
+  return String(text).replace(/\[[^\]|]+\|([^\]]+)\]/g, "$1").replace(/\[([^\]]+)\]/g, "$1");
+}
+function splitCsvLine2(line) {
+  const fields = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = true;
+      continue;
+    }
+    if (ch === ",") {
+      fields.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += ch;
+  }
+  fields.push(cur);
+  if (fields.length < 2) return null;
+  const en = fields[0].trim();
+  const cn = fields[1].trim();
+  if (!en || !cn) return null;
+  return [en, cn];
+}
+function loadCsvCnToEn(filePath, targetMap) {
+  if (!fs14.existsSync(filePath)) return 0;
+  let text = fs14.readFileSync(filePath, "utf8");
+  if (text.charCodeAt(0) === 65279) text = text.slice(1);
+  let added = 0;
+  for (const rawLine of text.split(/\r?\n/)) {
+    if (!rawLine.trim()) continue;
+    const pair = splitCsvLine2(rawLine);
+    if (!pair) continue;
+    const [en, cn] = pair;
+    const key = normalizeKey(cn);
+    if (key && !targetMap.has(key)) {
+      targetMap.set(key, en);
+      added++;
+    }
+  }
+  return added;
+}
+function loadPob2GemsLua(pob2Root) {
+  const byName = /* @__PURE__ */ new Map();
+  const byNameLower = /* @__PURE__ */ new Map();
+  const gemsPath = path15.join(pob2Root, "src", "Data", "Gems.lua");
+  if (!fs14.existsSync(gemsPath)) return { byName, byNameLower };
+  const text = fs14.readFileSync(gemsPath, "utf8");
+  const entryRe = /\["([^"]+)"\]\s*=\s*\{([\s\S]*?)^\t\},/gm;
+  let m;
+  while ((m = entryRe.exec(text)) !== null) {
+    const internalId = m[1];
+    const body = m[2];
+    const nameMatch = /\bname\s*=\s*"([^"]+)"/.exec(body);
+    if (!nameMatch) continue;
+    const name = nameMatch[1];
+    const gameId = /\bgameId\s*=\s*"([^"]+)"/.exec(body)?.[1] ?? internalId;
+    const grantedEffectId = /\bgrantedEffectId\s*=\s*"([^"]+)"/.exec(body)?.[1] ?? null;
+    const variantId = /\bvariantId\s*=\s*"([^"]+)"/.exec(body)?.[1] ?? null;
+    const isSupport = /\bsupport\s*=\s*true/.test(body);
+    const rec = { internalId, name, gameId, grantedEffectId, variantId, isSupport };
+    if (!byName.has(name)) byName.set(name, rec);
+    const low = name.toLowerCase();
+    if (!byNameLower.has(low)) byNameLower.set(low, rec);
+  }
+  return { byName, byNameLower };
+}
+function loadPob2UniqueBases(pob2Root) {
+  const uniqueToBase = /* @__PURE__ */ new Map();
+  const uniquesDir = path15.join(pob2Root, "src", "Data", "Uniques");
+  if (!fs14.existsSync(uniquesDir)) return uniqueToBase;
+  for (const file2 of fs14.readdirSync(uniquesDir)) {
+    if (!file2.endsWith(".lua")) continue;
+    const txt = fs14.readFileSync(path15.join(uniquesDir, file2), "utf8");
+    const blockRe = /\[\[([\s\S]*?)\]\]/g;
+    let m;
+    while ((m = blockRe.exec(txt)) !== null) {
+      const lines = m[1].split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length >= 2 && !lines[0].startsWith("Rarity:")) {
+        const uName = lines[0];
+        const bName = lines[1];
+        if (uName && bName && !uniqueToBase.has(uName.toLowerCase())) {
+          uniqueToBase.set(uName.toLowerCase(), bName);
+        }
+      }
+    }
+  }
+  return uniqueToBase;
+}
+function escapeRegex4(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function normalizeCnModForMatch(text) {
+  let s = stripPoe2Markup(text);
+  s = normalizeKey(s);
+  s = s.replace(/：/g, ":").replace(/，/g, ",").replace(/。/g, ".");
+  s = s.replace(/(\d+(?:\.\d+)?)\s*(?:至|到|–|-)\s*(\d+(?:\.\d+)?)/g, "$1 - $2");
+  s = s.replace(/\s+/g, " ").trim();
+  return s;
+}
+function compileModTemplate(cnRaw, enRaw, groupPriority) {
+  const cnClean = normalizeCnModForMatch(cnRaw).replace(/#\s*(?:至|到|–|-)\s*#/g, "# - #");
+  const enClean = String(enRaw || "").trim();
+  if (!cnClean || !enClean) return null;
+  const cnHashes = (cnClean.match(/#/g) || []).length;
+  const enHashes = (enClean.match(/#/g) || []).length;
+  if (cnHashes !== enHashes) return null;
+  let pattern = "";
+  let idx = 0;
+  for (let i = 0; i < cnClean.length; i++) {
+    const ch = cnClean[i];
+    if (ch === "#") {
+      const prev = cnClean[i - 1] || "";
+      const hasExplicitSign = prev === "+" || prev === "-";
+      pattern += hasExplicitSign ? "(\\d+(?:\\.\\d+)?)" : "([+-]?\\d+(?:\\.\\d+)?)";
+      idx++;
+    } else if (ch === " ") {
+      pattern += "\\s*";
+    } else {
+      pattern += escapeRegex4(ch);
+    }
+  }
+  let regex;
+  try {
+    regex = new RegExp(`^${pattern}$`, "i");
+  } catch {
+    return null;
+  }
+  const cjk = (cnClean.match(/[\u4e00-\u9fff]/g) || []).join("");
+  const bucketKey = cjk.slice(0, 2) || cnClean.slice(0, 3).toLowerCase();
+  return {
+    cnClean,
+    enTemplate: enClean,
+    regex,
+    placeholders: idx,
+    priority: groupPriority,
+    cjkLen: cjk.length,
+    bucketKey
+  };
+}
+function applyEnTemplate(enTemplate, captures) {
+  let ci = 0;
+  let result = enTemplate.replace(/#/g, () => {
+    const val = captures[ci++] ?? "";
+    return val;
+  });
+  result = result.replace(/\+\+/g, "+").replace(/\+-/g, "-").replace(/-\+/g, "-");
+  return result;
+}
+function resolvePoe2TranslateDir(cfg) {
+  return path15.join(poe2Root(cfg), "data", "translate");
+}
+function resolvePob2Root(cfg) {
+  const fromCfg = cfg?.poe2?.pob2Root || process.env.POB2_ROOT || process.env.POB2_DIR;
+  if (fromCfg && fs14.existsSync(fromCfg)) return path15.resolve(fromCfg);
+  if (cfg?.poe2?.treeDataDir) {
+    const guess = path15.resolve(cfg.poe2.treeDataDir, "..", "..", "..");
+    if (fs14.existsSync(path15.join(guess, "src", "Data", "Gems.lua"))) return guess;
+  }
+  return DEFAULT_POB2_ROOT;
+}
+function loadPoe2Translator(cfg, { forceReload = false } = {}) {
+  const translateDir = resolvePoe2TranslateDir(cfg);
+  const pob2Root = resolvePob2Root(cfg);
+  const cacheKey2 = `${translateDir}|${pob2Root}`;
+  if (!forceReload && cachedBundle && cachedBundle.cacheKey === cacheKey2) {
+    return cachedBundle;
+  }
+  const csvDir = path15.join(translateDir, "zh-rCN");
+  const cnCatalogDir = process.env.POE2_TRADE_CATALOG_DIR || (fs14.existsSync(DEFAULT_CN_CATALOG_DIR) ? DEFAULT_CN_CATALOG_DIR : translateDir);
+  const bases = /* @__PURE__ */ new Map();
+  const uniques = /* @__PURE__ */ new Map();
+  const gems = /* @__PURE__ */ new Map();
+  const runes = /* @__PURE__ */ new Map();
+  const notables = /* @__PURE__ */ new Map();
+  for (const file2 of BASE_CSV_FILES2) loadCsvCnToEn(path15.join(csvDir, file2), bases);
+  for (const file2 of UNIQUE_CSV_FILES) loadCsvCnToEn(path15.join(csvDir, file2), uniques);
+  for (const file2 of GEM_CSV_FILES2) loadCsvCnToEn(path15.join(csvDir, file2), gems);
+  loadCsvCnToEn(path15.join(csvDir, "tree_dn.csv"), notables);
+  loadCsvCnToEn(path15.join(csvDir, "passiveTree.csv"), notables);
+  loadCsvCnToEn(path15.join(csvDir, "Unsorted.csv"), runes);
+  const shortJewels = [
+    ["\u84DD\u7389", "Sapphire"],
+    ["\u7FE1\u7FE0", "Emerald"],
+    ["\u7EA2\u7389", "Ruby"],
+    ["\u5B9D\u94BB", "Diamond"],
+    ["\u6C38\u6052\u73E0\u5B9D", "Timeless Jewel"],
+    ["\u65F6\u95F4\u9057\u5931\u84DD\u7389", "Time-Lost Sapphire"],
+    ["\u65F6\u95F4\u9057\u5931\u7FE1\u7FE0", "Time-Lost Emerald"],
+    ["\u65F6\u95F4\u9057\u5931\u7EA2\u7389", "Time-Lost Ruby"],
+    ["\u65F6\u95F4\u9057\u5931\u5B9D\u94BB", "Time-Lost Diamond"]
+  ];
+  for (const [cn, en] of shortJewels) {
+    if (!bases.has(cn)) bases.set(cn, en);
+  }
+  const enStaticPath = path15.join(translateDir, "en-static.json");
+  const cnStaticPath = path15.join(cnCatalogDir, "static.json");
+  if (fs14.existsSync(enStaticPath) && fs14.existsSync(cnStaticPath)) {
+    try {
+      const enStatic = JSON.parse(fs14.readFileSync(enStaticPath, "utf8"));
+      const cnStaticRaw = JSON.parse(fs14.readFileSync(cnStaticPath, "utf8"));
+      const enGroups = enStatic.result || enStatic.data?.result || [];
+      const cnGroups = cnStaticRaw.data?.result || cnStaticRaw.result || [];
+      const enById = /* @__PURE__ */ new Map();
+      for (const g of enGroups) {
+        for (const e of g.entries || []) {
+          if (e.id && e.text) enById.set(e.id, e.text);
+        }
+      }
+      for (const g of cnGroups) {
+        for (const e of g.entries || []) {
+          if (e.id && e.text && enById.has(e.id)) {
+            const k = normalizeKey(e.text);
+            if (!runes.has(k)) runes.set(k, enById.get(e.id));
+            if (!bases.has(k)) bases.set(k, enById.get(e.id));
+          }
+        }
+      }
+    } catch {
+    }
+  }
+  const enItemsPath = path15.join(translateDir, "en-items.json");
+  const cnItemsPath = path15.join(cnCatalogDir, "items.json");
+  if (fs14.existsSync(enItemsPath) && fs14.existsSync(cnItemsPath)) {
+    try {
+      const enItems = JSON.parse(fs14.readFileSync(enItemsPath, "utf8"));
+      const cnItemsRaw = JSON.parse(fs14.readFileSync(cnItemsPath, "utf8"));
+      const enGroups = enItems.result || enItems.data?.result || [];
+      const cnGroups = cnItemsRaw.data?.result || cnItemsRaw.result || [];
+      for (const cg of cnGroups) {
+        const eg = enGroups.find((g) => g.id === cg.id);
+        if (!eg) continue;
+        if ((cg.entries || []).length === (eg.entries || []).length) {
+          for (let i = 0; i < cg.entries.length; i++) {
+            const ce = cg.entries[i];
+            const ee = eg.entries[i];
+            if (ce?.type && ee?.type && !bases.has(normalizeKey(ce.type))) {
+              bases.set(normalizeKey(ce.type), ee.type);
+            }
+            if (ce?.name && ee?.name && !uniques.has(normalizeKey(ce.name))) {
+              uniques.set(normalizeKey(ce.name), ee.name);
+            }
+          }
+        } else {
+          const cBase = (cg.entries || []).filter((e) => !e.flags?.unique);
+          const eBase = (eg.entries || []).filter((e) => !e.flags?.unique);
+          if (cBase.length === eBase.length && cBase.length > 0) {
+            for (let i = 0; i < cBase.length; i++) {
+              if (cBase[i]?.type && eBase[i]?.type && !bases.has(normalizeKey(cBase[i].type))) {
+                bases.set(normalizeKey(cBase[i].type), eBase[i].type);
+              }
+            }
+          }
+        }
+      }
+    } catch {
+    }
+  }
+  const modBuckets = /* @__PURE__ */ new Map();
+  const exactMods = /* @__PURE__ */ new Map();
+  let statTemplatesCount = 0;
+  const enStatsPath = path15.join(translateDir, "en-stats.json");
+  const cnStatsPath = path15.join(cnCatalogDir, "stats.json");
+  if (fs14.existsSync(enStatsPath) && fs14.existsSync(cnStatsPath)) {
+    try {
+      const enStats = JSON.parse(fs14.readFileSync(enStatsPath, "utf8"));
+      const cnStatsRaw = JSON.parse(fs14.readFileSync(cnStatsPath, "utf8"));
+      const enGroups = enStats.result || enStats.data?.result || [];
+      const cnGroups = cnStatsRaw.data?.result || cnStatsRaw.result || [];
+      const enById = /* @__PURE__ */ new Map();
+      for (const g of enGroups) {
+        for (const e of g.entries || []) {
+          if (e.id && e.text) enById.set(e.id, e.text);
+        }
+      }
+      const seenPatterns = /* @__PURE__ */ new Set();
+      for (const g of cnGroups) {
+        const prio = STAT_GROUP_PRIORITY[g.id] ?? 20;
+        if (g.id === "pseudo") continue;
+        for (const e of g.entries || []) {
+          if (!e.id || !e.text || !enById.has(e.id)) continue;
+          const enText = enById.get(e.id);
+          const cnClean = normalizeCnModForMatch(e.text);
+          if (!cnClean) continue;
+          if (!cnClean.includes("#")) {
+            if (!exactMods.has(cnClean)) exactMods.set(cnClean, enText);
+            continue;
+          }
+          const dedup = `${cnClean}=>${enText}`;
+          if (seenPatterns.has(dedup)) continue;
+          seenPatterns.add(dedup);
+          const tpl = compileModTemplate(e.text, enText, prio);
+          if (!tpl) continue;
+          statTemplatesCount++;
+          let bucket = modBuckets.get(tpl.bucketKey);
+          if (!bucket) {
+            bucket = [];
+            modBuckets.set(tpl.bucketKey, bucket);
+          }
+          bucket.push(tpl);
+        }
+      }
+      for (const bucket of modBuckets.values()) {
+        bucket.sort((a, b) => a.priority - b.priority || b.cjkLen - a.cjkLen);
+      }
+    } catch {
+    }
+  }
+  const pob2Gems = loadPob2GemsLua(pob2Root);
+  const uniqueToBase = loadPob2UniqueBases(pob2Root);
+  function translateBase(cnName, enUniqueName = null) {
+    if (enUniqueName && uniqueToBase.has(enUniqueName.toLowerCase())) {
+      return uniqueToBase.get(enUniqueName.toLowerCase());
+    }
+    const key = normalizeKey(cnName);
+    if (!key) return null;
+    if (bases.has(key)) return bases.get(key);
+    for (const [cn, en] of bases.entries()) {
+      if (cn.length >= 2 && key.endsWith(cn)) return en;
+    }
+    return null;
+  }
+  function translateUnique(cnName) {
+    const key = normalizeKey(cnName);
+    if (!key) return null;
+    return uniques.get(key) ?? null;
+  }
+  function translateRune(cnName) {
+    const key = normalizeKey(cnName);
+    if (!key) return null;
+    return runes.get(key) ?? bases.get(key) ?? null;
+  }
+  function resolveGem(cnName) {
+    const key = normalizeKey(cnName);
+    if (!key) return null;
+    const candidates = [];
+    if (gems.has(key)) candidates.push(gems.get(key));
+    const tierMatch = key.match(/^(.+?)\s+(I{1,3}|IV|V)$/);
+    if (tierMatch) {
+      const baseCn = tierMatch[1].trim();
+      const tier = tierMatch[2];
+      const baseEn = gems.get(baseCn);
+      if (baseEn) {
+        const cleanEn = baseEn.replace(/\s+(I{1,3}|IV|V)$/, "").replace(/\s+Support$/i, "").trim();
+        candidates.push(`${cleanEn} ${tier}`, `${baseEn} ${tier}`, cleanEn, baseEn);
+      }
+    }
+    for (const c of [...candidates]) {
+      const stripped = c.replace(/\s+Support$/i, "").trim();
+      if (stripped !== c) candidates.push(stripped);
+      if (!/\s+(I{1,3}|IV|V)$/.test(stripped)) {
+        candidates.push(`${stripped} I`);
+      }
+    }
+    for (const c of candidates) {
+      const exact = pob2Gems.byName.get(c) || pob2Gems.byNameLower.get(c.toLowerCase());
+      if (exact) return exact;
+    }
+    if (candidates.length > 0) {
+      return {
+        internalId: null,
+        name: candidates[0],
+        gameId: null,
+        grantedEffectId: null,
+        variantId: null,
+        isSupport: Boolean(tierMatch)
+      };
+    }
+    return null;
+  }
+  function translateSingleLine(rawLine) {
+    if (!rawLine || typeof rawLine !== "string") return null;
+    const trimmed = rawLine.trim();
+    if (!trimmed) return null;
+    if (!/[\u4e00-\u9fff]/.test(trimmed)) {
+      return { en: trimmed, matched: true };
+    }
+    const anointKeyMatch = trimmed.match(/\[DeliriumAnoint_([^\]|]+)\|([^\]]+)\]/);
+    if (anointKeyMatch) {
+      const cnNotable = normalizeKey(anointKeyMatch[2]);
+      const enNotable = notables.get(cnNotable) || anointKeyMatch[1].replace(/_/g, " ");
+      return { en: `Allocates ${enNotable}`, matched: true };
+    }
+    const plainAnoint = trimmed.match(/^配置\s+(.+)$/);
+    if (plainAnoint) {
+      const cnNotable = normalizeKey(stripPoe2Markup(plainAnoint[1]));
+      const enNotable = notables.get(cnNotable);
+      if (enNotable) return { en: `Allocates ${enNotable}`, matched: true };
+    }
+    const bondedMatch = trimmed.match(/^(?:\[ShamanOnlyMods\|羁绊\]|羁绊)\s*[:：]\s*(.+)$/);
+    if (bondedMatch) {
+      const inner = translateSingleLine(bondedMatch[1]);
+      if (inner && inner.matched) {
+        return { en: `Bonded: ${inner.en}`, matched: true };
+      }
+      return { en: null, matched: false };
+    }
+    if (/^由.+铸造$/.test(stripPoe2Markup(trimmed).trim())) {
+      return { en: null, matched: true, skippedFlavour: true };
+    }
+    const cnNorm = normalizeCnModForMatch(trimmed);
+    if (exactMods.has(cnNorm)) {
+      return { en: exactMods.get(cnNorm), matched: true };
+    }
+    const cjk = (cnNorm.match(/[\u4e00-\u9fff]/g) || []).join("");
+    const bucketKey = cjk.slice(0, 2) || cnNorm.slice(0, 3).toLowerCase();
+    const bucket = modBuckets.get(bucketKey);
+    if (bucket) {
+      for (const tpl of bucket) {
+        const m = tpl.regex.exec(cnNorm);
+        if (m) {
+          return { en: applyEnTemplate(tpl.enTemplate, m.slice(1)), matched: true };
+        }
+      }
+    }
+    for (const [rx, fn] of FALLBACK_MOD_RULES) {
+      const m = rx.exec(cnNorm);
+      if (m) {
+        return { en: fn(...m), matched: true };
+      }
+    }
+    return { en: null, matched: false, original: cnNorm };
+  }
+  function translateMod(rawModText) {
+    const lines = String(rawModText || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const out = [];
+    const untranslated = [];
+    for (const line of lines) {
+      const res = translateSingleLine(line);
+      if (!res) continue;
+      if (res.skippedFlavour) continue;
+      if (res.matched && res.en) {
+        out.push(res.en);
+      } else {
+        untranslated.push(res.original || stripPoe2Markup(line));
+      }
+    }
+    return { lines: out, untranslated };
+  }
+  cachedBundle = {
+    cacheKey: cacheKey2,
+    counts: {
+      bases: bases.size,
+      uniques: uniques.size,
+      gems: gems.size,
+      runes: runes.size,
+      notables: notables.size,
+      statTemplates: statTemplatesCount,
+      exactMods: exactMods.size,
+      pob2Gems: pob2Gems.byName.size
+    },
+    translateBase,
+    translateUnique,
+    translateRune,
+    resolveGem,
+    translateMod,
+    ROMAN_TIERS
+  };
+  return cachedBundle;
+}
+var DEFAULT_CN_CATALOG_DIR, DEFAULT_POB2_ROOT, BASE_CSV_FILES2, UNIQUE_CSV_FILES, GEM_CSV_FILES2, ROMAN_TIERS, cachedBundle, STAT_GROUP_PRIORITY, FALLBACK_MOD_RULES;
+var init_translate2 = __esm({
+  "src/poe2/translate.mjs"() {
+    init_store();
+    DEFAULT_CN_CATALOG_DIR = "E:/worksrc/poe-trade-mcp/cache/catalog/poe2";
+    DEFAULT_POB2_ROOT = "E:/worksrc/PathOfBuildingCommunity/PathOfBuilding-PoE2";
+    BASE_CSV_FILES2 = [
+      "Items_Weapons.txt.csv",
+      "Items_Armour.txt.csv",
+      "Items_Accessories.txt.csv",
+      "Items_Flasks.txt.csv",
+      "Items_Jewels.txt.csv"
+    ];
+    UNIQUE_CSV_FILES = ["Uniques.txt.csv", ...BASE_CSV_FILES2];
+    GEM_CSV_FILES2 = ["Items_Gems.txt.csv", "Gems_data.txt.csv"];
+    ROMAN_TIERS = ["I", "II", "III", "IV", "V"];
+    cachedBundle = null;
+    STAT_GROUP_PRIORITY = {
+      explicit: 1,
+      implicit: 2,
+      rune: 3,
+      enchant: 4,
+      desecrated: 5,
+      crafted: 6,
+      fractured: 7,
+      sanctum: 8,
+      skill: 9,
+      pseudo: 99
+    };
+    FALLBACK_MOD_RULES = [
+      // Campaign quest stats & common short forms
+      [/^([+-]?\d+(?:\.\d+)?)\s*生命上限$/, (_, v) => `${v.startsWith("+") || v.startsWith("-") ? v : "+" + v} to maximum Life`],
+      [/^([+-]?\d+(?:\.\d+)?)\s*魔力上限$/, (_, v) => `${v.startsWith("+") || v.startsWith("-") ? v : "+" + v} to maximum Mana`],
+      [/^([+-]?\d+(?:\.\d+)?)\s*能量护盾上限$/, (_, v) => `${v.startsWith("+") || v.startsWith("-") ? v : "+" + v} to maximum Energy Shield`],
+      [/^([+-]?\d+(?:\.\d+)?)\s*精魂$/, (_, v) => `${v.startsWith("+") || v.startsWith("-") ? v : "+" + v} to Spirit`],
+      [/^([+-]?\d+(?:\.\d+)?)\s*点?闪避值$/, (_, v) => `${v.startsWith("+") || v.startsWith("-") ? v : "+" + v} to Evasion Rating`],
+      [/^([+-]?\d+(?:\.\d+)?)\s*点?护甲$/, (_, v) => `${v.startsWith("+") || v.startsWith("-") ? v : "+" + v} to Armour`],
+      [/^([+-]?\d+(?:\.\d+)?)\s*力量$/, (_, v) => `${v.startsWith("+") || v.startsWith("-") ? v : "+" + v} to Strength`],
+      [/^([+-]?\d+(?:\.\d+)?)\s*敏捷$/, (_, v) => `${v.startsWith("+") || v.startsWith("-") ? v : "+" + v} to Dexterity`],
+      [/^([+-]?\d+(?:\.\d+)?)\s*智慧$/, (_, v) => `${v.startsWith("+") || v.startsWith("-") ? v : "+" + v} to Intelligence`],
+      [/^火焰抗性\s*([+-]?\d+)%$/, (_, v) => `${v}% to Fire Resistance`],
+      [/^冰霜抗性\s*([+-]?\d+)%$/, (_, v) => `${v}% to Cold Resistance`],
+      [/^闪电抗性\s*([+-]?\d+)%$/, (_, v) => `${v}% to Lightning Resistance`],
+      [/^混沌抗性\s*([+-]?\d+)%$/, (_, v) => `${v}% to Chaos Resistance`],
+      [/^所有元素抗性\s*([+-]?\d+)%$/, (_, v) => `${v}% to all Elemental Resistances`],
+      [/^生命上限提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased maximum Life`],
+      [/^魔力上限提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased maximum Mana`],
+      [/^护甲提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Armour`],
+      [/^闪避值?提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Evasion Rating`],
+      [/^护甲与闪避提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Armour and Evasion`],
+      [/^护甲、闪避和能量护盾提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Armour, Evasion and Energy Shield`],
+      [/^全局护甲[,，]闪避与能量护盾提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Global Defences`],
+      [/^移动速度提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Movement Speed`],
+      [/^施法速度提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Cast Speed`],
+      [/^攻击速度提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Attack Speed`],
+      [/^火焰伤害提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Fire Damage`],
+      [/^冰霜伤害提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Cold Damage`],
+      [/^闪电伤害提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Lightning Damage`],
+      [/^法术伤害提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Spell Damage`],
+      [/^暴击率提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Critical Hit Chance`],
+      [/^([+-]?\d+(?:\.\d+)?)%\s*暴击伤害加成$/, (_, v) => `${v}% to Critical Damage Bonus`],
+      [/^法术暴击伤害加成提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Critical Spell Damage Bonus`],
+      [/^魔力再生率提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Mana Regeneration Rate`],
+      [/^生命再生率提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Life Regeneration rate`],
+      [/^冷却回复速度提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Cooldown Recovery Rate`],
+      [/^效果区域提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Area of Effect`],
+      [/^所有法术技能等级\s*\+(\d+)$/, (_, v) => `+${v} to Level of all Spell Skills`],
+      [/^所有火焰法术技能等级\s*\+(\d+)$/, (_, v) => `+${v} to Level of all Fire Spell Skills`],
+      [/^所有冰霜法术技能等级\s*\+(\d+)$/, (_, v) => `+${v} to Level of all Cold Spell Skills`],
+      [/^所有闪电法术技能等级\s*\+(\d+)$/, (_, v) => `+${v} to Level of all Lightning Spell Skills`],
+      [/^所有新星技能宝石等级提高\s*\+(\d+)$/, (_, v) => `+${v} to Level of all Nova Skill Gems`],
+      [/^所有技能品质\s*\+(\d+)%$/, (_, v) => `+${v}% to Quality of all Skills`],
+      [/^获得相当于伤害\s*(\d+(?:\.\d+)?)%\s*的额外火焰伤害$/, (_, v) => `Gain ${v}% of Damage as Extra Fire Damage`],
+      [/^获得相当于伤害\s*(\d+(?:\.\d+)?)%\s*的额外冰霜伤害$/, (_, v) => `Gain ${v}% of Damage as Extra Cold Damage`],
+      [/^获得相当于伤害\s*(\d+(?:\.\d+)?)%\s*的额外闪电伤害$/, (_, v) => `Gain ${v}% of Damage as Extra Lightning Damage`],
+      [/^获得相当于伤害\s*(\d+(?:\.\d+)?)%\s*的额外混沌伤害$/, (_, v) => `Gain ${v}% of Damage as Extra Chaos Damage`],
+      [/^攻击附加\s*(\d+)\s*-\s*(\d+)\s*基础闪电伤害$/, (_, a, b) => `Adds ${a} to ${b} Lightning Damage to Attacks`],
+      [/^攻击附加\s*(\d+)\s*-\s*(\d+)\s*基础冰霜伤害$/, (_, a, b) => `Adds ${a} to ${b} Cold Damage to Attacks`],
+      [/^攻击附加\s*(\d+)\s*-\s*(\d+)\s*基础火焰伤害$/, (_, a, b) => `Adds ${a} to ${b} Fire Damage to Attacks`],
+      [/^攻击附加\s*(\d+)\s*-\s*(\d+)\s*基础物理伤害$/, (_, a, b) => `Adds ${a} to ${b} Physical Damage to Attacks`],
+      [/^攻击附加\s*(\d+)\s*-\s*(\d+)\s*基础混沌伤害$/, (_, a, b) => `Adds ${a} to ${b} Chaos Damage to Attacks`],
+      [/^点燃强度提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Magnitude of Ignite you inflict`],
+      [/^易燃强度提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Magnitude of Flammability you inflict`],
+      [/^伤害型异常状态生效速度加快\s*(\d+(?:\.\d+)?)%$/, (_, v) => `Damaging Ailments deal damage ${v}% faster`],
+      [/^能量护盾充能时间提前\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% faster start of Energy Shield Recharge`],
+      [/^生命在击败敌人时恢复\s*(\d+(?:\.\d+)?)%$/, (_, v) => `Recover ${v}% of Life on Kill`],
+      [/^造成异常状态的几率提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Chance to inflict Ailments`],
+      [/^装备身体护甲的护甲提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Armour from Equipped Body Armour`],
+      [/^来自你身体护甲的闪避值提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Evasion from Equipped Body Armour`],
+      [/^每个镶嵌的插槽使混沌抗性\s*\+(\d+)%$/, (_, v) => `+${v}% to Chaos Resistance per Socketed Rune or Soul Core`],
+      [/^每个镶嵌的插槽使精魂\s*\+(\d+)$/, (_, v) => `+${v} to Spirit per Socketed Rune or Soul Core`],
+      [/^每个镶嵌的插槽每秒再生\s*(\d+(?:\.\d+)?)\s*生命$/, (_, v) => `Regenerate ${v} Life per second per Socketed Rune or Soul Core`],
+      [/^每\s*1\s*点精魂提供\s*\+(\d+)\s*点护甲$/, (_, v) => `+${v} to Armour per 1 Spirit`],
+      [/^\+(\d+)%\s*的护甲同样作用于混沌伤害$/, (_, v) => `${v}% of Armour also applies to Chaos Damage`],
+      [/^药剂的生命回复提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Life Recovery from Flasks`],
+      [/^获得的咒符充能提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Charm Charges gained`],
+      [/^咒符栏\s*\+(\d+)$/, (_, v) => `+${v} Charm Slot`],
+      [/^具有\s*(\d+)\s*个咒符位$/, (_, v) => `Has ${v} Charm Slots`],
+      [/^前缀效果提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Effect of Prefix Modifiers`],
+      [/^后缀效果提高\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% increased Effect of Suffix Modifiers`],
+      [/^回复量降低\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% reduced Amount Recovered`],
+      [/^偏转阻止的伤害\s*([+-]?\d+(?:\.\d+)?)%$/, (_, v) => `${v}% to amount of Deflected Damage Prevented`],
+      [/^敌人被点燃的持续时间降低\s*(\d+(?:\.\d+)?)%$/, (_, v) => `${v}% reduced Ignite Duration on Enemies`],
+      [/^可以免疫冻结$/, () => "Grants Immunity to Freeze"],
+      [/^可以免疫点燃$/, () => "Grants Immunity to Ignite"],
+      [/^可以免疫感电$/, () => "Grants Immunity to Shock"],
+      [/^可以免疫中毒$/, () => "Grants Immunity to Poison"],
+      [/^可以免疫流血$/, () => "Grants Immunity to Bleeding"],
+      [
+        /^赞颂以(阿曼娜姆|库勒马克|古加尔|特克罗|乌拉曼)之名亵渎的\s*(\d+)\s*个灵魂$/,
+        (_, who, n) => {
+          const map2 = { \u963F\u66FC\u5A1C\u59C6: "Amanamu", \u5E93\u52D2\u9A6C\u514B: "Kulemak", \u53E4\u52A0\u5C14: "Kurgal", \u7279\u514B\u7F57: "Tecrod", \u4E4C\u62C9\u66FC: "Ulaman" };
+          return `Glorifying the defilement of ${n} souls in tribute to ${map2[who] || who}`;
+        }
+      ],
+      [/^范围内的天赋被深渊抑制$/, () => "Passives in radius are Conquered by the Abyssals"],
+      [/^渎灵会使物品不稳定\.?$/, () => "Desecrating renders items unstable"],
+      [/^史实$/, () => "Historic"]
+    ];
+  }
+});
+
+// src/poe2/pob-export.mjs
+var pob_export_exports = {};
+__export(pob_export_exports, {
+  exportPoe2ToPobXml: () => exportPoe2ToPobXml
+});
+import fs15 from "node:fs";
+import path16 from "node:path";
+function xmlAttr(val) {
+  return String(val ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function xmlText(val) {
+  return String(val ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function safeFileName(name) {
+  return String(name || "character").replace(/[\\/:*?"<>|]+/g, "_").trim() || "character";
+}
+function readJson3(file2) {
+  try {
+    return JSON.parse(fs15.readFileSync(file2, "utf8"));
+  } catch {
+    return null;
+  }
+}
+function parseJewelDataArray(rawJewels) {
+  if (!rawJewels) return [];
+  const data = rawJewels.jewel_data;
+  if (Array.isArray(data)) return data;
+  if (typeof data === "string" && data.trim()) {
+    try {
+      const parsed = JSON.parse(data);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+function extractModText(entry) {
+  if (typeof entry === "string") return entry.trim();
+  if (entry && typeof entry === "object") {
+    return String(entry.description || entry.text || entry.name || "").trim();
+  }
+  return "";
+}
+function extractQuality(properties) {
+  for (const prop of properties || []) {
+    const name = stripPoe2Markup(prop?.name || "");
+    if (/品质|Quality/i.test(name)) {
+      const raw = prop?.values?.[0]?.[0];
+      const m = /(\d+)/.exec(String(raw || ""));
+      if (m) return Number(m[1]);
+    }
+  }
+  return null;
+}
+function extractGemLevel(properties) {
+  for (const prop of properties || []) {
+    const name = stripPoe2Markup(prop?.name || "");
+    if (/^等级$|^Level$/i.test(name)) {
+      const raw = prop?.values?.[0]?.[0];
+      const m = /(\d+)/.exec(String(raw || ""));
+      if (m) return Number(m[1]);
+    }
+  }
+  return 1;
+}
+function rarityToPob(rarity) {
+  if (typeof rarity === "number") {
+    return ["NORMAL", "MAGIC", "RARE", "UNIQUE"][rarity] || "RARE";
+  }
+  const up = String(rarity || "RARE").toUpperCase();
+  if (up === "NORMAL" || up === "MAGIC" || up === "RARE" || up === "UNIQUE" || up === "RELIC") {
+    return up;
+  }
+  return "RARE";
+}
+function resolveClassMeta(tree, classNameRaw) {
+  const target = String(classNameRaw || "").trim();
+  const low = target.toLowerCase();
+  const classes = Array.isArray(tree?.classes) ? tree.classes : [];
+  for (let ci = 0; ci < classes.length; ci++) {
+    const cls = classes[ci];
+    const ascs = Array.isArray(cls.ascendancies) ? cls.ascendancies : [];
+    for (let ai = 0; ai < ascs.length; ai++) {
+      const asc = ascs[ai];
+      if (String(asc.name || "").toLowerCase() === low || String(asc.id || "").toLowerCase() === low || String(asc.internalId || "").toLowerCase() === low) {
+        return {
+          classId: ci,
+          className: cls.name,
+          classInternalId: cls.integerId ?? ci,
+          ascendClassId: ai + 1,
+          ascendClassName: asc.name,
+          ascendancyInternalId: asc.internalId || asc.id || asc.name
+        };
+      }
+    }
+  }
+  for (let ci = 0; ci < classes.length; ci++) {
+    const cls = classes[ci];
+    if (String(cls.name || "").toLowerCase() === low) {
+      return {
+        classId: ci,
+        className: cls.name,
+        classInternalId: cls.integerId ?? ci,
+        ascendClassId: 0,
+        ascendClassName: "None",
+        ascendancyInternalId: ""
+      };
+    }
+  }
+  const fallback = classes[0] || { name: "Ranger", integerId: 0 };
+  return {
+    classId: 0,
+    className: fallback.name,
+    classInternalId: fallback.integerId ?? 0,
+    ascendClassId: 0,
+    ascendClassName: "None",
+    ascendancyInternalId: ""
+  };
+}
+function radiusLabelFromNumber(radius) {
+  const n = Number(radius);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (n <= 1e3) return "Small";
+  if (n <= 1300) return "Medium";
+  if (n <= 1650) return "Large";
+  return "Very Large";
+}
+function resolveFlaskOrCharmSlot(item, usedSlots) {
+  const cn = `${item.baseType || ""} ${item.typeLine || ""} ${item.name || ""}`;
+  if (/咒符|Charm/i.test(cn)) {
+    for (const slot of ["Charm 1", "Charm 2", "Charm 3"]) {
+      if (!usedSlots.has(slot)) return slot;
+    }
+    return null;
+  }
+  if (/生命药剂|Life Flask/i.test(cn)) {
+    return usedSlots.has("Flask 1") ? usedSlots.has("Flask 2") ? null : "Flask 2" : "Flask 1";
+  }
+  if (/魔力药剂|Mana Flask/i.test(cn)) {
+    return usedSlots.has("Flask 2") ? usedSlots.has("Flask 1") ? null : "Flask 1" : "Flask 2";
+  }
+  for (const slot of ["Flask 1", "Flask 2"]) {
+    if (!usedSlots.has(slot)) return slot;
+  }
+  return null;
+}
+function buildEquipmentItemText(item, translator, stats) {
+  const rarity = rarityToPob(item.rarity);
+  const cnBase = item.baseType || item.typeLine || "";
+  const cnName = item.name || "";
+  const enUnique = rarity === "UNIQUE" ? translator.translateUnique(cnName) : null;
+  const enBase = translator.translateBase(cnBase, enUnique);
+  if (!enBase) {
+    stats.unknownBases.push(`${item.inventoryId || "item"}: ${cnBase}${cnName ? ` (${cnName})` : ""}`);
+  }
+  const lines = [`Rarity: ${rarity}`];
+  if (rarity === "UNIQUE") {
+    lines.push(enUnique || cnName || enBase || cnBase);
+    lines.push(enBase || cnBase);
+  } else if (rarity === "RARE") {
+    lines.push(cnName || "Rare Item");
+    lines.push(enBase || cnBase);
+  } else {
+    lines.push(enBase || cnBase);
+  }
+  const quality = extractQuality(item.properties);
+  if (quality != null && quality > 0) {
+    lines.push(`Quality: ${quality}`);
+  }
+  const socketed = Array.isArray(item.socketedItems) ? item.socketedItems : [];
+  const augmentRunes = [];
+  const socketedJewelMods = [];
+  for (const sock of socketed) {
+    if (!sock || sock.frameTypeId === "Gem") continue;
+    const isSocketedJewel = sock.frameTypeId !== "Currency" && sock.rarity != null && ["RARE", "MAGIC", "UNIQUE"].includes(rarityToPob(sock.rarity));
+    if (isSocketedJewel) {
+      for (const grp of ["implicitMods", "explicitMods", "enchantMods", "desecratedMods"]) {
+        for (const m of sock[grp] || []) {
+          const txt = extractModText(m);
+          if (txt) socketedJewelMods.push(txt);
+        }
+      }
+      continue;
+    }
+    const runeCn = sock.baseType || sock.typeLine || sock.name || "";
+    const runeEn = translator.translateRune(runeCn);
+    augmentRunes.push(runeEn || "None");
+  }
+  const rawSocketCount = Array.isArray(item.sockets) ? item.sockets.length : 0;
+  const runeSocketCount = Math.max(augmentRunes.length, rawSocketCount - (socketedJewelMods.length > 0 ? 1 : 0));
+  if (runeSocketCount > 0 && augmentRunes.some((r) => r !== "None")) {
+    lines.push(`Sockets: ${Array(runeSocketCount).fill("S").join(" ")}`);
+    for (let i = 0; i < runeSocketCount; i++) {
+      lines.push(`Rune: ${augmentRunes[i] || "None"}`);
+    }
+  }
+  if (item.ilvl) {
+    lines.push(`Item Level: ${item.ilvl}`);
+  }
+  const translateGroup = (arr, tagPrefix = "") => {
+    const out = [];
+    for (const raw of arr || []) {
+      const txt = extractModText(raw);
+      if (!txt) continue;
+      stats.modsTotal++;
+      const res = translator.translateMod(txt);
+      const isCrafted = Boolean(raw && typeof raw === "object" && raw.flags?.crafted);
+      const isDesecrated = Boolean(raw && typeof raw === "object" && raw.flags?.desecrated);
+      const prefix = tagPrefix || (isDesecrated ? "{desecrated}" : isCrafted ? "{crafted}" : "");
+      if (res.lines.length > 0) {
+        stats.modsTranslated++;
+        for (const l of res.lines) out.push(`${prefix}${l}`);
+      } else if (res.untranslated.length === 0) {
+        stats.modsTranslated++;
+      } else {
+        for (const u of res.untranslated) {
+          stats.untranslatedMods.push(`[${item.inventoryId || "item"}] ${u}`);
+        }
+      }
+    }
+    return out;
+  };
+  const hasNamedRunes = augmentRunes.some((r) => r !== "None");
+  const runeModLines = hasNamedRunes ? [] : translateGroup(item.runeMods, "{rune}");
+  const enchantModLines = translateGroup(item.enchantMods, "{crafted}");
+  const implicitModLines = translateGroup(item.implicitMods, "");
+  const explicitModLines = [
+    ...translateGroup(item.explicitMods, ""),
+    ...translateGroup(item.desecratedMods, "{desecrated}"),
+    ...translateGroup(item.utilityMods, ""),
+    ...translateGroup(socketedJewelMods, "")
+  ];
+  const allImplicits = [...runeModLines, ...enchantModLines, ...implicitModLines];
+  lines.push(`Implicits: ${allImplicits.length}`);
+  lines.push(...allImplicits);
+  lines.push(...explicitModLines);
+  if (item.corrupted) {
+    lines.push("Corrupted");
+  }
+  return lines.join("\n");
+}
+function buildTreeJewelItemText(entry, jewelMeta, translator, stats) {
+  const jewel = entry?.jewel || {};
+  const rarity = rarityToPob(jewel.rarity);
+  const cnBase = jewel.name || "";
+  const cnName = jewel.display_name || "";
+  const enUnique = rarity === "UNIQUE" ? translator.translateUnique(cnName) : null;
+  const enBase = translator.translateBase(cnBase, enUnique);
+  if (!enBase) {
+    stats.unknownBases.push(`TreeJewel(${entry?.socket_id || "?"}): ${cnBase}${cnName ? ` (${cnName})` : ""}`);
+  }
+  const lines = [`Rarity: ${rarity}`];
+  if (rarity === "UNIQUE") {
+    lines.push(enUnique || cnName || enBase || cnBase);
+    lines.push(enBase || cnBase);
+  } else if (rarity === "RARE") {
+    lines.push(cnName || "Rare Jewel");
+    lines.push(enBase || cnBase);
+  } else {
+    lines.push(enBase || cnBase);
+  }
+  const radiusLabel = radiusLabelFromNumber(jewelMeta?.radius);
+  if (radiusLabel) {
+    lines.push(`Radius: ${radiusLabel}`);
+  }
+  if (jewel.level) {
+    lines.push(`Item Level: ${jewel.level}`);
+  }
+  const explicitLines = [];
+  for (const mod of jewel.mod_descriptions || []) {
+    for (const val of mod?.values || []) {
+      const txt = typeof val === "string" ? val.trim() : extractModText(val);
+      if (!txt) continue;
+      stats.modsTotal++;
+      const res = translator.translateMod(txt);
+      if (res.lines.length > 0) {
+        stats.modsTranslated++;
+        explicitLines.push(...res.lines);
+      } else if (res.untranslated.length === 0) {
+        stats.modsTranslated++;
+      } else {
+        for (const u of res.untranslated) {
+          stats.untranslatedMods.push(`[${entry?.socket_id || "Jewel"}] ${u}`);
+        }
+      }
+    }
+  }
+  lines.push("Implicits: 0");
+  lines.push(...explicitLines);
+  return lines.join("\n");
+}
+function buildSkillsXml(rawSkills, profile, translator, stats) {
+  const groups = [];
+  const profileDpsSkills = (Array.isArray(profile?.skillsDps) ? profile.skillsDps : []).map((x) => ({ name: String(x?.name || "").toLowerCase(), dps: Number(x?.totalDps) || 0 })).filter((x) => x.name && !x.name.startsWith("player_melee_"));
+  for (const sk of rawSkills || []) {
+    const activeCn = sk.baseType || sk.typeLine || sk.name || "";
+    if (!activeCn) continue;
+    const activeGem = translator.resolveGem(activeCn);
+    if (!activeGem) {
+      stats.skippedGems.push(activeCn);
+      continue;
+    }
+    const level = extractGemLevel(sk.properties);
+    const quality = extractQuality(sk.properties) ?? 0;
+    const gemList = [
+      {
+        nameSpec: activeGem.name,
+        gemId: activeGem.gameId || activeGem.internalId || null,
+        skillId: activeGem.grantedEffectId || null,
+        level,
+        quality,
+        enabled: true
+      }
+    ];
+    stats.gems++;
+    for (const sup of sk.socketedItems || []) {
+      const supCn = sup.baseType || sup.typeLine || sup.name || "";
+      if (!supCn) continue;
+      const supGem = translator.resolveGem(supCn);
+      if (!supGem) {
+        stats.skippedGems.push(supCn);
+        continue;
+      }
+      gemList.push({
+        nameSpec: supGem.name,
+        gemId: supGem.gameId || supGem.internalId || null,
+        skillId: supGem.grantedEffectId || null,
+        level: extractGemLevel(sup.properties),
+        quality: extractQuality(sup.properties) ?? 0,
+        enabled: true
+      });
+      stats.gems++;
+    }
+    const slug2 = activeGem.name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const isBuffOrAura = /barrier|aura|herald|wind dancer|arctic armour|withering presence|cast on|time of need|blasphemy|sigil/i.test(
+      activeGem.name
+    );
+    let score = gemList.length * 10 + level;
+    const dpsHit = profileDpsSkills.find((p) => p.name.includes(slug2) || slug2.includes(p.name));
+    if (dpsHit) {
+      score += 500 + Math.min(200, Math.round(dpsHit.dps / 1e3));
+    }
+    if (!isBuffOrAura && gemList.length >= 4) score += 100;
+    if (isBuffOrAura) score -= 120;
+    groups.push({ label: activeGem.name, gems: gemList, score });
+  }
+  let mainSocketGroup = 1;
+  let bestScore = -Infinity;
+  groups.forEach((g, idx) => {
+    if (g.score > bestScore) {
+      bestScore = g.score;
+      mainSocketGroup = idx + 1;
+    }
+  });
+  stats.skills = groups.length;
+  const skillLines = [
+    '	<Skills sortGemsByDPSField="CombinedDPS" activeSkillSet="1" sortGemsByDPS="true" defaultGemQuality="0" defaultGemLevel="normalMaximum" showSupportGemTypes="ALL">',
+    '		<SkillSet id="1">'
+  ];
+  for (const g of groups) {
+    skillLines.push(
+      `			<Skill mainActiveSkillCalcs="1" includeInFullDPS="false" label="${xmlAttr(g.label)}" enabled="true" mainActiveSkill="1">`
+    );
+    for (const gem of g.gems) {
+      const attrs = [
+        `level="${gem.level}"`,
+        `quality="${gem.quality}"`,
+        `enabled="${gem.enabled ? "true" : "false"}"`,
+        `nameSpec="${xmlAttr(gem.nameSpec)}"`
+      ];
+      if (gem.gemId) attrs.push(`gemId="${xmlAttr(gem.gemId)}"`);
+      if (gem.skillId) attrs.push(`skillId="${xmlAttr(gem.skillId)}"`);
+      skillLines.push(`				<Gem ${attrs.join(" ")}/>`);
+    }
+    skillLines.push("			</Skill>");
+  }
+  skillLines.push("		</SkillSet>");
+  skillLines.push("	</Skills>");
+  return { xml: skillLines.join("\n"), mainSocketGroup };
+}
+function exportPoe2ToPobXml(cfg, { snapshot, characterName } = {}) {
+  const snapshotId = resolvePoe2SnapshotId(cfg, snapshot || "latest", { characterName });
+  const rawDir = poe2RawDir(cfg, snapshotId);
+  const roleInfo = readJson3(path16.join(rawDir, "GetRoleInfo.json")) || {};
+  const role = roleInfo.role || {};
+  const equipmentsRaw = readJson3(path16.join(rawDir, "GetEquipments.json")) || {};
+  const skillsRaw = readJson3(path16.join(rawDir, "GetSkills.json")) || {};
+  const jewelsRaw = readJson3(path16.join(rawDir, "GetJewels.json")) || {};
+  const talentRaw = readJson3(path16.join(rawDir, "GetTalentTree.json")) || {};
+  const profileRaw = readJson3(path16.join(rawDir, "GetRoleProfile.json")) || {};
+  const charName = role.name || characterName || "PoE2Character";
+  const charLevel = Number(role.level) || 1;
+  const tree = loadTree2(cfg);
+  const translator = loadPoe2Translator(cfg);
+  const classMeta = resolveClassMeta(tree, role.class_name);
+  const stats = {
+    items: 0,
+    treeJewels: 0,
+    skills: 0,
+    gems: 0,
+    skippedGems: [],
+    modsTotal: 0,
+    modsTranslated: 0,
+    untranslatedMods: [],
+    unknownBases: [],
+    questStatsTranslated: 0
+  };
+  const itemsXml = [];
+  const slotMappings = [];
+  const usedSlots = /* @__PURE__ */ new Set();
+  let nextItemId = 1;
+  for (const eq of equipmentsRaw.equipments || []) {
+    const invId = String(eq.inventoryId || "");
+    let pobSlot = INVENTORY_TO_POB2_SLOT[invId] || null;
+    if (!pobSlot && invId === "Flask") {
+      pobSlot = resolveFlaskOrCharmSlot(eq, usedSlots);
+    }
+    if (!pobSlot) continue;
+    const itemId = nextItemId++;
+    const itemText = buildEquipmentItemText(eq, translator, stats);
+    itemsXml.push(`		<Item id="${itemId}">
+${xmlText(itemText)}
+		</Item>`);
+    slotMappings.push({ name: pobSlot, itemId });
+    usedSlots.add(pobSlot);
+    stats.items++;
+  }
+  const tt = talentRaw.talent_tree || {};
+  const jewelDataMap = tt.jewel_data || {};
+  const jewelSlotsArr = Array.isArray(tree.jewelSlots) ? tree.jewelSlots : [];
+  const treeSockets = [];
+  for (const entry of parseJewelDataArray(jewelsRaw)) {
+    const m = /(\d+)\s*$/.exec(String(entry?.socket_id || ""));
+    const sockIdx = m ? Number(m[1]) : null;
+    const nodeId = sockIdx != null && sockIdx < jewelSlotsArr.length ? jewelSlotsArr[sockIdx] : null;
+    if (!nodeId) continue;
+    const itemId = nextItemId++;
+    const jewelMeta = jewelDataMap[String(sockIdx)] || null;
+    const itemText = buildTreeJewelItemText(entry, jewelMeta, translator, stats);
+    itemsXml.push(`		<Item id="${itemId}">
+${xmlText(itemText)}
+		</Item>`);
+    treeSockets.push({ nodeId, itemId });
+    stats.treeJewels++;
+  }
+  const mainHashes = Array.isArray(tt.hashes) ? tt.hashes.map(Number).filter(Number.isFinite) : [];
+  const set1Nodes = Array.isArray(tt.specialisations?.set1) ? tt.specialisations.set1.map(Number).filter(Number.isFinite) : [];
+  const set2Nodes = Array.isArray(tt.specialisations?.set2) ? tt.specialisations.set2.map(Number).filter(Number.isFinite) : [];
+  const allAllocated = Array.from(/* @__PURE__ */ new Set([...mainHashes, ...set1Nodes, ...set2Nodes])).sort((a, b) => a - b);
+  const strNodes = [];
+  const dexNodes = [];
+  const intNodes = [];
+  for (const [nodeIdStr, ov] of Object.entries(tt.skill_overrides || {})) {
+    const nid = Number(nodeIdStr);
+    if (!Number.isFinite(nid) || !ov || typeof ov !== "object") continue;
+    if (Number(ov.grantedStrength) > 0 || /strength/i.test(String(ov.id || ""))) strNodes.push(nid);
+    else if (Number(ov.grantedDexterity) > 0 || /dexterity/i.test(String(ov.id || ""))) dexNodes.push(nid);
+    else if (Number(ov.grantedIntelligence) > 0 || /intelligence/i.test(String(ov.id || ""))) intNodes.push(nid);
+  }
+  strNodes.sort((a, b) => a - b);
+  dexNodes.sort((a, b) => a - b);
+  intNodes.sort((a, b) => a - b);
+  const specChildren = [];
+  if (set1Nodes.length > 0) {
+    specChildren.push(`			<WeaponSet1 nodes="${set1Nodes.join(",")}"/>`);
+  }
+  if (set2Nodes.length > 0) {
+    specChildren.push(`			<WeaponSet2 nodes="${set2Nodes.join(",")}"/>`);
+  }
+  if (treeSockets.length > 0) {
+    specChildren.push("			<Sockets>");
+    for (const s of treeSockets) {
+      specChildren.push(`				<Socket nodeId="${s.nodeId}" itemId="${s.itemId}"/>`);
+    }
+    specChildren.push("			</Sockets>");
+  } else {
+    specChildren.push("			<Sockets/>");
+  }
+  if (strNodes.length > 0 || dexNodes.length > 0 || intNodes.length > 0) {
+    specChildren.push("			<Overrides>");
+    specChildren.push(
+      `				<AttributeOverride strNodes="${strNodes.join(",")}" dexNodes="${dexNodes.join(",")}" intNodes="${intNodes.join(",")}"/>`
+    );
+    specChildren.push("			</Overrides>");
+  }
+  const skillsBuilt = buildSkillsXml(skillsRaw.skills || [], profileRaw.profile || profileRaw, translator, stats);
+  const questCustomLines = [];
+  for (const qs of tt.quest_stats || []) {
+    const clean = stripPoe2Markup(qs).trim();
+    if (!clean || /^\d+\s*个/.test(clean)) continue;
+    if (/^\+100\s*精魂$/.test(clean)) continue;
+    const res = translator.translateMod(qs);
+    if (res.lines.length > 0) {
+      questCustomLines.push(...res.lines);
+      stats.questStatsTranslated += res.lines.length;
+    }
+  }
+  const configChildren = [
+    '			<Input name="usePowerCharges" boolean="false"/>',
+    '			<Input name="useFrenzyCharges" boolean="false"/>',
+    '			<Input name="useEnduranceCharges" boolean="false"/>'
+  ];
+  if (questCustomLines.length > 0) {
+    configChildren.push(
+      `			<CustomModifierBlock enabled="true" title="Campaign Quest Bonuses">${xmlText(questCustomLines.join("\n"))}</CustomModifierBlock>`
+    );
+  }
+  const xmlParts = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    "<PathOfBuilding2>",
+    `	<Build level="${charLevel}" targetVersion="0_1" className="${xmlAttr(classMeta.className)}" ascendClassName="${xmlAttr(classMeta.ascendClassName)}" mainSocketGroup="${skillsBuilt.mainSocketGroup}" viewMode="ITEMS"/>`,
+    '	<Tree activeSpec="1">',
+    `		<Spec title="Default" treeVersion="${xmlAttr(tree.version || "0_5")}" classId="${classMeta.classId}" ascendClassId="${classMeta.ascendClassId}" classInternalId="${classMeta.classInternalId}" ascendancyInternalId="${xmlAttr(classMeta.ascendancyInternalId)}" secondaryAscendClassId="0" nodes="${allAllocated.join(",")}">`,
+    ...specChildren,
+    "		</Spec>",
+    "	</Tree>",
+    skillsBuilt.xml,
+    '	<Items activeItemSet="1" useSecondWeaponSet="false">',
+    ...itemsXml,
+    '		<ItemSet id="1" useSecondWeaponSet="false">',
+    ...slotMappings.map((s) => `			<Slot name="${xmlAttr(s.name)}" itemId="${s.itemId}"/>`),
+    "		</ItemSet>",
+    "	</Items>",
+    '	<Config activeConfigSet="1">',
+    '		<ConfigSet id="1" title="Default">',
+    ...configChildren,
+    "		</ConfigSet>",
+    "	</Config>",
+    `	<Notes>Exported from PoE2 WeGame snapshot ${xmlAttr(snapshotId)} (${xmlAttr(charName)}, Lv.${charLevel} ${xmlAttr(classMeta.ascendClassName || classMeta.className)})</Notes>`,
+    "</PathOfBuilding2>",
+    ""
+  ];
+  const xmlContent = xmlParts.join("\n");
+  const fileName = `${safeFileName(charName)}.xml`;
+  const snapPobDir = path16.join(poe2SnapshotDir(cfg, snapshotId), "pob");
+  const snapXmlPath = path16.join(snapPobDir, fileName);
+  const latestPobDir = path16.join(poe2DataDir(cfg), "pob");
+  const latestXmlPath = path16.join(latestPobDir, fileName);
+  fs15.mkdirSync(snapPobDir, { recursive: true });
+  fs15.writeFileSync(snapXmlPath, xmlContent, "utf8");
+  fs15.mkdirSync(latestPobDir, { recursive: true });
+  fs15.writeFileSync(latestXmlPath, xmlContent, "utf8");
+  const translatedPct = stats.modsTotal > 0 ? Math.round(stats.modsTranslated / stats.modsTotal * 1e3) / 10 : 100;
+  return {
+    ok: true,
+    game: "poe2",
+    snapshotId,
+    characterName: charName,
+    className: classMeta.className,
+    ascendClassName: classMeta.ascendClassName,
+    level: charLevel,
+    treeVersion: tree.version || "0_5",
+    path: snapXmlPath,
+    publishedTo: latestXmlPath,
+    translatedPct,
+    warnings: [
+      ...stats.unknownBases.map((b) => `\u672A\u8BC6\u522B\u5E95\u6750: ${b}`),
+      ...stats.skippedGems.map((g) => `\u672A\u8BC6\u522B\u5B9D\u77F3: ${g}`)
+    ],
+    stats
+  };
+}
+var INVENTORY_TO_POB2_SLOT;
+var init_pob_export = __esm({
+  "src/poe2/pob-export.mjs"() {
+    init_store();
+    init_talent();
+    init_translate2();
+    INVENTORY_TO_POB2_SLOT = {
+      Weapon: "Weapon 1",
+      Offhand: "Weapon 2",
+      Weapon2: "Weapon 1 Swap",
+      Offhand2: "Weapon 2 Swap",
+      Helm: "Helmet",
+      BodyArmour: "Body Armour",
+      Gloves: "Gloves",
+      Boots: "Boots",
+      Amulet: "Amulet",
+      Ring: "Ring 1",
+      Ring2: "Ring 2",
+      Ring3: "Ring 3",
+      Belt: "Belt"
+    };
+  }
+});
+
 // src/html/server.mjs
 var server_exports = {};
 __export(server_exports, {
@@ -6063,11 +7500,11 @@ __export(server_exports, {
   reportsServerUrl: () => reportsServerUrl,
   stopReportsServer: () => stopReportsServer
 });
-import fs14 from "node:fs";
+import fs16 from "node:fs";
 import http from "node:http";
-import path15 from "node:path";
+import path17 from "node:path";
 function reportsDir(cfg = loadConfig()) {
-  return path15.join(cfg.pipelineRoot, "reports");
+  return path17.join(cfg.pipelineRoot, "reports");
 }
 function reportsServerUrl() {
   if (!state.server || !state.port) return null;
@@ -6094,7 +7531,7 @@ function createHandler(root) {
     if (pathname === "/" || pathname === "") {
       const candidates = ["latest-stash.html", "latest.html"];
       for (const name of candidates) {
-        if (fs14.existsSync(path15.join(root, name))) {
+        if (fs16.existsSync(path17.join(root, name))) {
           res.writeHead(302, { location: "/" + name, "cache-control": "no-store" });
           res.end();
           return;
@@ -6104,14 +7541,14 @@ function createHandler(root) {
       return;
     }
     const relative = pathname.replace(/^\/+/, "");
-    const file2 = path15.resolve(root, relative);
-    if (file2 !== root && !file2.startsWith(root + path15.sep)) {
+    const file2 = path17.resolve(root, relative);
+    if (file2 !== root && !file2.startsWith(root + path17.sep)) {
       send(res, 403, "forbidden");
       return;
     }
     let stat;
     try {
-      stat = fs14.statSync(file2);
+      stat = fs16.statSync(file2);
     } catch {
       send(res, 404, "not found: " + relative);
       return;
@@ -6120,7 +7557,7 @@ function createHandler(root) {
       send(res, 404, "not found: " + relative);
       return;
     }
-    const ext = path15.extname(file2).toLowerCase();
+    const ext = path17.extname(file2).toLowerCase();
     res.writeHead(200, {
       "content-type": MIME[ext] || "application/octet-stream",
       "content-length": stat.size,
@@ -6130,7 +7567,7 @@ function createHandler(root) {
       res.end();
       return;
     }
-    fs14.createReadStream(file2).pipe(res);
+    fs16.createReadStream(file2).pipe(res);
   };
 }
 function listen(server, port) {
@@ -6149,8 +7586,8 @@ function listen(server, port) {
   });
 }
 async function ensureReportsServer(cfg = loadConfig(), { port } = {}) {
-  const root = path15.resolve(reportsDir(cfg));
-  fs14.mkdirSync(root, { recursive: true });
+  const root = path17.resolve(reportsDir(cfg));
+  fs16.mkdirSync(root, { recursive: true });
   if (state.server && state.port && state.root === root) {
     return { url: reportsServerUrl(), port: state.port, root, reused: true };
   }
@@ -6230,8 +7667,8 @@ var stash_view_exports = {};
 __export(stash_view_exports, {
   renderStashHtml: () => renderStashHtml
 });
-import fs15 from "node:fs";
-import path16 from "node:path";
+import fs17 from "node:fs";
+import path18 from "node:path";
 function esc3(value) {
   return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
@@ -6531,16 +7968,16 @@ main{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;padding:14p
 </script>
 </body>
 </html>`;
-  const reportsDir2 = path16.join(cfg.pipelineRoot, "reports");
-  fs15.mkdirSync(reportsDir2, { recursive: true });
+  const reportsDir2 = path18.join(cfg.pipelineRoot, "reports");
+  fs17.mkdirSync(reportsDir2, { recursive: true });
   const fileName = "stash-view-" + snapshotId + ".html";
-  const filePath = path16.join(reportsDir2, fileName);
+  const filePath = path18.join(reportsDir2, fileName);
   const tmpPath = filePath + ".tmp";
-  fs15.writeFileSync(tmpPath, html, "utf8");
-  fs15.renameSync(tmpPath, filePath);
-  const latestPath = path16.join(reportsDir2, "latest-stash.html");
+  fs17.writeFileSync(tmpPath, html, "utf8");
+  fs17.renameSync(tmpPath, filePath);
+  const latestPath = path18.join(reportsDir2, "latest-stash.html");
   try {
-    fs15.copyFileSync(filePath, latestPath);
+    fs17.copyFileSync(filePath, latestPath);
   } catch {
   }
   const stat = statOrNull(filePath);
@@ -6576,7 +8013,7 @@ var init_stash_view = __esm({
 });
 
 // src/poe2/view.mjs
-import fs16 from "node:fs";
+import fs18 from "node:fs";
 function errorMessage2(error63) {
   return error63 && error63.message ? String(error63.message) : String(error63);
 }
@@ -6598,7 +8035,7 @@ function numberOrNull3(value) {
 }
 function readJsonIfPresent2(file2) {
   try {
-    return JSON.parse(fs16.readFileSync(file2, "utf8"));
+    return JSON.parse(fs18.readFileSync(file2, "utf8"));
   } catch {
     return null;
   }
@@ -6755,11 +8192,11 @@ function mapSkills(summarySkills, enrichment) {
 }
 function loadTreeGeometry(cfg) {
   const source = treeSourcePath2(cfg);
-  const stat = fs16.statSync(source);
+  const stat = fs18.statSync(source);
   if (geometryCache && geometryCache.source === source && geometryCache.size === stat.size && Math.abs(geometryCache.mtimeMs - stat.mtimeMs) < 0.5) {
     return geometryCache;
   }
-  const parsed = JSON.parse(fs16.readFileSync(source, "utf8"));
+  const parsed = JSON.parse(fs18.readFileSync(source, "utf8"));
   const rawGroups = Array.isArray(parsed.groups) ? parsed.groups : [];
   const groups = rawGroups.map((group) => ({
     x: Number(group && group.x) || 0,
@@ -7330,8 +8767,8 @@ __export(character_view_exports, {
   rarityClass: () => rarityClass,
   renderPoe2Html: () => renderPoe2Html
 });
-import fs17 from "node:fs";
-import path17 from "node:path";
+import fs19 from "node:fs";
+import path19 from "node:path";
 function esc5(value) {
   return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
@@ -7915,16 +9352,16 @@ ${profileHtml}
 </script>
 </body>
 </html>`;
-  const reportsDir2 = path17.join(cfg.pipelineRoot, "reports");
-  fs17.mkdirSync(reportsDir2, { recursive: true });
+  const reportsDir2 = path19.join(cfg.pipelineRoot, "reports");
+  fs19.mkdirSync(reportsDir2, { recursive: true });
   const fileName = "character-view-" + snapshotId + ".html";
-  const filePath = path17.join(reportsDir2, fileName);
+  const filePath = path19.join(reportsDir2, fileName);
   const tmpPath = filePath + ".tmp";
-  fs17.writeFileSync(tmpPath, html, "utf8");
-  fs17.renameSync(tmpPath, filePath);
-  const latestPath = path17.join(reportsDir2, "latest-character.html");
+  fs19.writeFileSync(tmpPath, html, "utf8");
+  fs19.renameSync(tmpPath, filePath);
+  const latestPath = path19.join(reportsDir2, "latest-character.html");
   try {
-    fs17.copyFileSync(filePath, latestPath);
+    fs19.copyFileSync(filePath, latestPath);
   } catch {
   }
   const stat = statOrNull(filePath);
@@ -7985,8 +9422,8 @@ var init_character_view = __esm({
 });
 
 // src/index.mjs
-import fs19 from "node:fs";
-import path19 from "node:path";
+import fs21 from "node:fs";
+import path21 from "node:path";
 
 // node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
 var __create = Object.create;
@@ -8282,10 +9719,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path20) {
-  if (!path20)
+function getElementAtPath(obj, path22) {
+  if (!path22)
     return obj;
-  return path20.reduce((acc, key) => acc?.[key], obj);
+  return path22.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -8625,11 +10062,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path20, issues) {
+function prefixIssues(path22, issues) {
   return issues.map((iss) => {
     var _a5;
     (_a5 = iss).path ?? (_a5.path = []);
-    iss.path.unshift(path20);
+    iss.path.unshift(path22);
     return iss;
   });
 }
@@ -9090,16 +10527,16 @@ function flattenError(error63, mapper = (issue3) => issue3.message) {
 }
 function formatError(error63, mapper = (issue3) => issue3.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error64, path20 = []) => {
+  const processError = (error64, path22 = []) => {
     for (const issue3 of error64.issues) {
       if (issue3.code === "invalid_union" && issue3.errors.length) {
-        issue3.errors.map((issues) => processError({ issues }, [...path20, ...issue3.path]));
+        issue3.errors.map((issues) => processError({ issues }, [...path22, ...issue3.path]));
       } else if (issue3.code === "invalid_key") {
-        processError({ issues: issue3.issues }, [...path20, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
       } else if (issue3.code === "invalid_element") {
-        processError({ issues: issue3.issues }, [...path20, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
       } else {
-        const fullpath = [...path20, ...issue3.path];
+        const fullpath = [...path22, ...issue3.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue3));
         } else {
@@ -18463,9 +19900,9 @@ var rev2026Codec = {
     });
     const parsed = buildSchemas2026().RequestMetaEnvelopeSchema.safeParse(meta4);
     if (!parsed.success) for (const issue3 of parsed.error.issues) {
-      const path20 = issue3.path.map(String);
-      const key = path20.length > 0 ? path20.join(".") : "_meta";
-      if (path20.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
+      const path22 = issue3.path.map(String);
+      const key = path22.length > 0 ? path22.join(".") : "_meta";
+      if (path22.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
       issues.push({
         key,
         problem: issue3.message
@@ -18792,17 +20229,17 @@ function scanXMcpHeaderDeclarations(inputSchema2) {
   const declarations = [];
   const seenLower = /* @__PURE__ */ new Map();
   let numberFault;
-  const visit2 = (node3, path20, reachable) => {
+  const visit2 = (node3, path22, reachable) => {
     if (node3 === null || typeof node3 !== "object") return void 0;
     const schema = node3;
     if (X_MCP_HEADER_KEY in schema) {
-      if (!reachable || path20.length === 0) return `${pathName(path20)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
+      if (!reachable || path22.length === 0) return `${pathName(path22)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
       const raw = schema[X_MCP_HEADER_KEY];
-      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path20)}: x-mcp-header MUST be a non-empty string`;
-      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path20)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
+      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path22)}: x-mcp-header MUST be a non-empty string`;
+      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path22)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
       const type = typeof schema.type === "string" ? schema.type : void 0;
       if (type === void 0 || !PERMITTED_X_MCP_HEADER_TYPES.has(type)) {
-        const fault$1 = `${pathName(path20)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
+        const fault$1 = `${pathName(path22)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
         if (type !== "number") return fault$1;
         numberFault ??= fault$1;
       }
@@ -18811,14 +20248,14 @@ function scanXMcpHeaderDeclarations(inputSchema2) {
       if (prior !== void 0) return `x-mcp-header '${raw}' is not case-insensitively unique (also declared as '${prior}')`;
       seenLower.set(lower3, raw);
       declarations.push({
-        path: path20,
+        path: path22,
         headerName: raw,
         type
       });
     }
     const properties = schema.properties;
     if (properties !== null && typeof properties === "object") for (const [key, child] of Object.entries(properties)) {
-      const fault$1 = visit2(child, [...path20, key], reachable);
+      const fault$1 = visit2(child, [...path22, key], reachable);
       if (fault$1 !== void 0) return fault$1;
     }
     for (const k of NON_REACHABLE_SUBSCHEMA_KEYWORDS) {
@@ -18826,7 +20263,7 @@ function scanXMcpHeaderDeclarations(inputSchema2) {
       if (sub === void 0) continue;
       const branches = Array.isArray(sub) ? sub : sub !== null && typeof sub === "object" && OBJECT_VALUED_SUBSCHEMA_KEYWORDS.has(k) ? Object.values(sub) : [sub];
       for (const branch of branches) {
-        const fault$1 = visit2(branch, [...path20, `<${k}>`], false);
+        const fault$1 = visit2(branch, [...path22, `<${k}>`], false);
         if (fault$1 !== void 0) return fault$1;
       }
     }
@@ -18871,8 +20308,8 @@ var OBJECT_VALUED_SUBSCHEMA_KEYWORDS = /* @__PURE__ */ new Set([
   "$defs",
   "definitions"
 ]);
-function pathName(path20) {
-  return path20.length === 0 ? "<root>" : path20.join(".");
+function pathName(path22) {
+  return path22.length === 0 ? "<root>" : path22.join(".");
 }
 var HEADER_MISMATCH_ERROR_CODE = -32020;
 var INBOUND_VALIDATION_LADDER = [
@@ -19164,7 +20601,7 @@ var PROPERTY_KEYS_BY_TYPE = {
   array: shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
 };
 var SUPPORTED_STRING_FORMATS = new Set(StringSchemaSchema.shape.format.unwrap().options);
-function walkProperty(node3, path20, vendor, unsupported) {
+function walkProperty(node3, path22, vendor, unsupported) {
   if (!isJsonObject(node3)) return node3;
   const allowedKeys = typeof node3.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE, node3.type) ? PROPERTY_KEYS_BY_TYPE[node3.type] : void 0;
   if (allowedKeys === void 0) return node3;
@@ -19172,8 +20609,8 @@ function walkProperty(node3, path20, vendor, unsupported) {
   for (const [key, value] of Object.entries(node3)) if (allowedKeys.has(key) || isAnnotationOnlyJsonSchemaKeyword(key)) pruned[key] = value;
   else if (key === "pattern" && node3.type === "string" && typeof node3.format === "string") {
     if (!SUPPORTED_STRING_FORMATS.has(node3.format)) pruned[key] = value;
-    else if (typeof value !== "string" || !isLibraryFormatPattern(node3.format, value, vendor)) unsupported.push(`${path20}.${key}`);
-  } else unsupported.push(`${path20}.${key}`);
+    else if (typeof value !== "string" || !isLibraryFormatPattern(node3.format, value, vendor)) unsupported.push(`${path22}.${key}`);
+  } else unsupported.push(`${path22}.${key}`);
   return pruned;
 }
 function walkRequestedSchema(converted, vendor) {
@@ -19190,11 +20627,11 @@ function describeUnsupportedProperties(pruned, fallback) {
   const offenders = Object.entries(pruned.properties).filter(([, node3]) => !parseSchema(PrimitiveSchemaDefinitionSchema, node3).success).map(([name]) => `properties.${name}`);
   return offenders.length > 0 ? offenders.join(", ") : fallback;
 }
-function findDroppedConstraintPaths(original, parsed, path20 = "") {
-  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path20}[${index}]`));
+function findDroppedConstraintPaths(original, parsed, path22 = "") {
+  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path22}[${index}]`));
   if (!isJsonObject(original) || !isJsonObject(parsed)) return [];
   return Object.entries(original).flatMap(([key, value]) => {
-    const childPath = path20 ? `${path20}.${key}` : key;
+    const childPath = path22 ? `${path22}.${key}` : key;
     if (!Object.prototype.hasOwnProperty.call(parsed, key)) return isAnnotationOnlyJsonSchemaKeyword(key) ? [] : [childPath];
     return findDroppedConstraintPaths(value, parsed[key], childPath);
   });
@@ -23335,8 +24772,8 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     for (let i = 0; i < str.length; i++) if (str[i] === token) ind++;
     return ind;
   }
-  function removeDotSegments(path20) {
-    let input2 = path20;
+  function removeDotSegments(path22) {
+    let input2 = path22;
     const output2 = [];
     let nextSlash = -1;
     let len = 0;
@@ -23674,8 +25111,8 @@ var require_schemes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     }
     if (wsComponent.resourceName) {
       const queryIndex = wsComponent.resourceName.indexOf("?");
-      const path20 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-      wsComponent.path = path20 && path20 !== "/" ? path20 : void 0;
+      const path22 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+      wsComponent.path = path22 && path22 !== "/" ? path22 : void 0;
       wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
       wsComponent.resourceName = void 0;
     }
@@ -27778,11 +29215,11 @@ var require_dist = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     if (!f) throw new Error(`Unknown format "${name}"`);
     return f;
   };
-  function addFormats2(ajv, list, fs20, exportName) {
+  function addFormats2(ajv, list, fs22, exportName) {
     var _a5;
     var _b;
     (_a5 = (_b = ajv.opts.code).formats) !== null && _a5 !== void 0 || (_b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`);
-    for (const f of list) ajv.addFormat(f, fs20[f]);
+    for (const f of list) ajv.addFormat(f, fs22[f]);
   }
   module.exports = exports = formatsPlugin;
   Object.defineProperty(exports, "__esModule", { value: true });
@@ -31040,10 +32477,10 @@ function mergeDefs2(...defs) {
 function cloneDef2(schema) {
   return mergeDefs2(schema._zod.def);
 }
-function getElementAtPath2(obj, path20) {
-  if (!path20)
+function getElementAtPath2(obj, path22) {
+  if (!path22)
     return obj;
-  return path20.reduce((acc, key) => acc?.[key], obj);
+  return path22.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject2(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -31383,11 +32820,11 @@ function explicitlyAborted2(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues2(path20, issues) {
+function prefixIssues2(path22, issues) {
   return issues.map((iss) => {
     var _a5;
     (_a5 = iss).path ?? (_a5.path = []);
-    iss.path.unshift(path20);
+    iss.path.unshift(path22);
     return iss;
   });
 }
@@ -31849,16 +33286,16 @@ function flattenError2(error63, mapper = (issue3) => issue3.message) {
 }
 function formatError2(error63, mapper = (issue3) => issue3.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error64, path20 = []) => {
+  const processError = (error64, path22 = []) => {
     for (const issue3 of error64.issues) {
       if (issue3.code === "invalid_union" && issue3.errors.length) {
-        issue3.errors.map((issues) => processError({ issues }, [...path20, ...issue3.path]));
+        issue3.errors.map((issues) => processError({ issues }, [...path22, ...issue3.path]));
       } else if (issue3.code === "invalid_key") {
-        processError({ issues: issue3.issues }, [...path20, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
       } else if (issue3.code === "invalid_element") {
-        processError({ issues: issue3.issues }, [...path20, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
       } else {
-        const fullpath = [...path20, ...issue3.path];
+        const fullpath = [...path22, ...issue3.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue3));
         } else {
@@ -31897,17 +33334,17 @@ function formatError2(error63, mapper = (issue3) => issue3.message) {
 }
 function treeifyError2(error63, mapper = (issue3) => issue3.message) {
   const result = { errors: [] };
-  const processError = (error64, path20 = []) => {
+  const processError = (error64, path22 = []) => {
     var _a5;
     for (const issue3 of error64.issues) {
       if (issue3.code === "invalid_union" && issue3.errors.length) {
-        issue3.errors.map((issues) => processError({ issues }, [...path20, ...issue3.path]));
+        issue3.errors.map((issues) => processError({ issues }, [...path22, ...issue3.path]));
       } else if (issue3.code === "invalid_key") {
-        processError({ issues: issue3.issues }, [...path20, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
       } else if (issue3.code === "invalid_element") {
-        processError({ issues: issue3.issues }, [...path20, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
       } else {
-        const fullpath = [...path20, ...issue3.path];
+        const fullpath = [...path22, ...issue3.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue3));
           continue;
@@ -31946,8 +33383,8 @@ function treeifyError2(error63, mapper = (issue3) => issue3.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path20 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path20) {
+  const path22 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path22) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -49085,13 +50522,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path20 = ref.slice(1).split("/").filter(Boolean);
-  if (path20.length === 0) {
+  const path22 = ref.slice(1).split("/").filter(Boolean);
+  if (path22.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path20[0] === defsKey) {
-    const key = path20[1] === void 0 ? void 0 : decodeJSONPointerSegment(path20[1]);
+  if (path22[0] === defsKey) {
+    const key = path22[1] === void 0 ? void 0 : decodeJSONPointerSegment(path22[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -50626,25 +52063,30 @@ function registerLocalTools(server) {
   server.registerTool(
     "character_timeline",
     {
-      title: "Snapshot timeline with deltas (PoE1)",
-      description: 'PoE1 only: recent snapshots of one character from the warehouse, each with level, passive nodes, socketed gem count, unbound Divine/Chaos, plus a one-line delta versus the previous snapshot (gear slots swapped, nodes, gems, currency). Answers "\u6700\u8FD1\u6709\u4EC0\u4E48\u53D8\u5316" instantly \u2014 pure local SQL, no PoB, no network.',
+      title: "Snapshot timeline with deltas (PoE1 / PoE2)",
+      description: "Recent snapshots of one character (PoE1 warehouse SQL or PoE2 WeGame JSONL history), each with level, passive/talent nodes, socketed gem/skill count, unbound Divine/Chaos (PoE1 only), plus a one-line delta versus the previous snapshot.",
       inputSchema: inputSchema({
+        game: gameSchema,
         characterName: external_exports.string().optional().describe("Character name; default = the active/latest character"),
         limit: external_exports.number().int().min(2).max(60).optional().describe("Snapshots to return, newest first (default 10)")
       })
     },
     safe(async (args = {}) => {
       const cfg = loadConfig();
-      const { characterTimeline: characterTimeline2 } = await Promise.resolve().then(() => (init_history_report(), history_report_exports));
+      const { characterTimeline: characterTimeline2, poe2CharacterTimeline: poe2CharacterTimeline2 } = await Promise.resolve().then(() => (init_history_report(), history_report_exports));
+      if (args.game === "poe2") {
+        return json2(poe2CharacterTimeline2(cfg, args));
+      }
       return json2(characterTimeline2(cfg, args));
     })
   );
   server.registerTool(
     "character_diff",
     {
-      title: "Diff two snapshots: gear / passives / gems / currency (PoE1)",
-      description: "PoE1 only: compare two snapshots of a character from the warehouse \u2014 equipment slot swaps (name + ilvl/links), passive nodes added/removed, mastery selection changes, socketed gem level/quality changes, and currency deltas (unbound vs account-bound). Defaults to latest vs the previous snapshot.",
+      title: "Diff two snapshots: gear / passives / gems / currency (PoE1 / PoE2)",
+      description: "Compare two snapshots of a character \u2014 equipment slot swaps, passive/talent nodes added/removed, gem/skill changes, and currency deltas (PoE1 only). Defaults to latest vs the previous snapshot.",
       inputSchema: inputSchema({
+        game: gameSchema,
         characterName: external_exports.string().optional().describe("Character name; default = the active/latest character"),
         from: external_exports.string().optional().describe("Older snapshot id (default: second newest)"),
         to: external_exports.string().optional().describe("Newer snapshot id (default: newest)")
@@ -50652,7 +52094,10 @@ function registerLocalTools(server) {
     },
     safe(async (args = {}) => {
       const cfg = loadConfig();
-      const { characterDiff: characterDiff2 } = await Promise.resolve().then(() => (init_history_report(), history_report_exports));
+      const { characterDiff: characterDiff2, poe2CharacterDiff: poe2CharacterDiff2 } = await Promise.resolve().then(() => (init_history_report(), history_report_exports));
+      if (args.game === "poe2") {
+        return json2(poe2CharacterDiff2(cfg, args));
+      }
       return json2(characterDiff2(cfg, args));
     })
   );
@@ -51197,17 +52642,51 @@ function registerActionTools(server) {
   server.registerTool(
     "pob_export",
     {
-      title: "Export a Path of Building build (PoE1)",
-      description: "PoE1 only: generate a PoB build file from a snapshot (English item names/mods via the local translation table), publish it into the configured PoB Builds folder, and optionally launch PoB. Takes 20-40 s. Saved character supplements (see character_supplement_set) are merged into the XML afterwards: spectres and custom modifiers are written; Animate Guardian gear is reported but not written yet.",
+      title: "Export a Path of Building build (PoE1 & PoE2)",
+      description: "Generate a PoB/PoB2 XML build file from a snapshot (English item names/mods via the local translation table) and merge saved character supplements (see character_supplement_set) afterwards. PoE1: runs the PowerShell exporter (~20-40 s). PoE2: runs the native JS PoB2 XML exporter (<1 s).",
       inputSchema: {
+        game: external_exports.enum(["poe1", "poe2"]).optional().describe("Game: poe1 (default) or poe2"),
         snapshot: snapshotSchema2,
         characterName: external_exports.string().optional().describe("Character channel (see characters_list); when set, snapshot defaults to that character's latest snapshot"),
-        format: external_exports.enum(["xml", "json"]).optional().describe("xml (default) for the installed PoB, json for dev-mode PoB"),
-        open: external_exports.boolean().optional().describe("Launch the PoB executable after exporting (default false)")
+        format: external_exports.enum(["xml", "json"]).optional().describe("xml (default) for the installed PoB, json for dev-mode PoB (PoE1 only)"),
+        open: external_exports.boolean().optional().describe("Launch the PoB executable after exporting (PoE1 only, default false)")
       }
     },
     safe(async (args = {}) => {
       const cfg = loadConfig();
+      const game = args.game || "poe1";
+      if (game === "poe2") {
+        const fs22 = await import("node:fs");
+        const { exportPoe2ToPobXml: exportPoe2ToPobXml2 } = await Promise.resolve().then(() => (init_pob_export(), pob_export_exports));
+        const { mergeIntoPobFile: mergeIntoPobFile2 } = await Promise.resolve().then(() => (init_supplement(), supplement_exports));
+        const result2 = exportPoe2ToPobXml2(cfg, {
+          snapshot: args.snapshot,
+          characterName: args.characterName
+        });
+        let supplements2 = null;
+        if (result2.ok && result2.path) {
+          try {
+            supplements2 = mergeIntoPobFile2(cfg, {
+              game: "poe2",
+              filePath: result2.path,
+              snapshot: result2.snapshotId,
+              characterName: result2.characterName
+            });
+            if (supplements2.found && result2.publishedTo && fs22.existsSync(result2.publishedTo)) {
+              const copy = mergeIntoPobFile2(cfg, {
+                game: "poe2",
+                filePath: result2.publishedTo,
+                snapshot: result2.snapshotId,
+                characterName: result2.characterName
+              });
+              supplements2.published = { filePath: result2.publishedTo, applied: copy.applied, skipped: copy.skipped };
+            }
+          } catch (error63) {
+            supplements2 = { found: false, error: error63 && error63.message ? error63.message : String(error63) };
+          }
+        }
+        return json2({ ...result2, supplements: supplements2 });
+      }
       const { resolveSnapshotId: resolveSnapshotId2 } = await Promise.resolve().then(() => (init_paths(), paths_exports));
       const resolvedSnapshot = resolveSnapshotId2(cfg, args.snapshot, { characterName: args.characterName });
       const result = await runPobExport(cfg, { ...args, snapshot: resolvedSnapshot });
@@ -51216,11 +52695,11 @@ function registerActionTools(server) {
       let supplements = null;
       if (result.ok && result.path && (args.format || "xml") === "xml") {
         try {
-          const fs20 = await import("node:fs");
+          const fs22 = await import("node:fs");
           const { mergeIntoPobFile: mergeIntoPobFile2 } = await Promise.resolve().then(() => (init_supplement(), supplement_exports));
           supplements = mergeIntoPobFile2(cfg, { filePath: result.path, snapshot: resolvedSnapshot });
           const published = result.publishedTo;
-          if (supplements.found && published && /\.xml$/i.test(published) && fs20.existsSync(published)) {
+          if (supplements.found && published && /\.xml$/i.test(published) && fs22.existsSync(published)) {
             const copy = mergeIntoPobFile2(cfg, { filePath: published, snapshot: resolvedSnapshot });
             supplements.published = { filePath: published, applied: copy.applied, skipped: copy.skipped };
           }
@@ -51300,8 +52779,8 @@ function registerActionTools(server) {
     },
     safe(async (args = {}) => {
       const cfg = loadConfig();
-      const fs20 = await import("node:fs");
-      const path20 = await import("node:path");
+      const fs22 = await import("node:fs");
+      const path22 = await import("node:path");
       const { readSummary: readSummary2, latestSnapshotId: latestSnapshotId2 } = await Promise.resolve().then(() => (init_paths(), paths_exports));
       const { historyWarehouseDir: historyWarehouseDir2, runDbImport: runDbImport2 } = await Promise.resolve().then(() => (init_history_ingest(), history_ingest_exports));
       const snapshotId = args.snapshot && args.snapshot !== "latest" ? String(args.snapshot) : latestSnapshotId2(cfg);
@@ -51330,8 +52809,8 @@ function registerActionTools(server) {
         recordedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       const dir = historyWarehouseDir2(cfg);
-      fs20.mkdirSync(dir, { recursive: true });
-      fs20.appendFileSync(path20.join(dir, "metrics.jsonl"), JSON.stringify(row) + "\n", "utf8");
+      fs22.mkdirSync(dir, { recursive: true });
+      fs22.appendFileSync(path22.join(dir, "metrics.jsonl"), JSON.stringify(row) + "\n", "utf8");
       const db = await runDbImport2(cfg);
       return json2({ ok: Boolean(db && db.ok), row, db: db && db.db ? db.db : db });
     })
@@ -51423,8 +52902,8 @@ function registerHtmlTools(server) {
 }
 
 // src/tools/supplement.mjs
-import fs18 from "node:fs";
-import path18 from "node:path";
+import fs20 from "node:fs";
+import path20 from "node:path";
 init_config();
 init_supplement();
 function readSpecNodeIds(xml) {
@@ -51439,7 +52918,7 @@ function readSpecNodeIds(xml) {
 }
 function pobBuildsDir(cfg) {
   try {
-    const raw = JSON.parse(fs18.readFileSync(path18.join(cfg.pipelineRoot, "config.json"), "utf8"));
+    const raw = JSON.parse(fs20.readFileSync(path20.join(cfg.pipelineRoot, "config.json"), "utf8"));
     return typeof raw.pobBuildsDir === "string" ? raw.pobBuildsDir : null;
   } catch {
     return null;
@@ -51464,7 +52943,9 @@ var entitiesSchema = external_exports.object({
     })
   ).optional().describe("Animate Guardian gear (stored; not written into the XML yet)"),
   grafts: external_exports.array(external_exports.any()).optional().describe("Graft / mercenary entities (stored only)"),
-  mercenary: external_exports.any().optional().describe("Mercenary description (stored only)")
+  mercenary: external_exports.any().optional().describe("Mercenary description (stored only)"),
+  weaponSetNotes: external_exports.string().nullable().optional().describe("PoE2 Weapon Set I/II usage notes (stored only)"),
+  spiritNotes: external_exports.string().nullable().optional().describe("PoE2 Spirit reservation allocation notes (stored only)")
 }).describe("Cloud-API-missing entities");
 function registerSupplementTools(server) {
   server.registerTool(
@@ -51596,16 +53077,16 @@ function registerSupplementTools(server) {
       const game = args.game || "poe1";
       const characterName = args.characterName || characterNameForSnapshot(cfg, args.snapshot);
       if (!characterName) throw new Error("Cannot resolve the character name: pass characterName explicitly.");
-      const exportPath = path18.join(cfg.pipelineRoot, "pob", `${characterName}.xml`);
-      if (!fs18.existsSync(exportPath)) {
+      const exportPath = path20.join(cfg.pipelineRoot, "pob", `${characterName}.xml`);
+      if (!fs20.existsSync(exportPath)) {
         throw new Error(`pob_export \u4EA7\u7269\u4E0D\u5B58\u5728\uFF1A${exportPath}\uFF08\u5148\u8DD1\u4E00\u6B21 pob_export\uFF09`);
       }
       const buildsDir = pobBuildsDir(cfg);
-      const pobPath = args.pobXmlPath || (buildsDir ? path18.join(buildsDir, `${characterName}.xml`) : null);
+      const pobPath = args.pobXmlPath || (buildsDir ? path20.join(buildsDir, `${characterName}.xml`) : null);
       if (!pobPath) throw new Error("\u65E0\u6CD5\u5B9A\u4F4D PoB \u4FDD\u5B58\u7684\u6587\u4EF6\uFF1A\u4F20 pobXmlPath\uFF0C\u6216\u5728 pipeline config.json \u914D pobBuildsDir");
-      if (!fs18.existsSync(pobPath)) throw new Error(`PoB \u6587\u4EF6\u4E0D\u5B58\u5728\uFF1A${pobPath}`);
-      const exportIds = readSpecNodeIds(fs18.readFileSync(exportPath, "utf8"));
-      const pobIds = readSpecNodeIds(fs18.readFileSync(pobPath, "utf8"));
+      if (!fs20.existsSync(pobPath)) throw new Error(`PoB \u6587\u4EF6\u4E0D\u5B58\u5728\uFF1A${pobPath}`);
+      const exportIds = readSpecNodeIds(fs20.readFileSync(exportPath, "utf8"));
+      const pobIds = readSpecNodeIds(fs20.readFileSync(pobPath, "utf8"));
       const clusterIds = [...pobIds].filter((id) => id >= 65536).sort((a, b) => a - b);
       const added = clusterIds.filter((id) => !exportIds.has(id));
       if (clusterIds.length === 0) {
@@ -51640,7 +53121,7 @@ init_paths();
 init_warehouse();
 var VERSION = "0.1.0";
 try {
-  VERSION = JSON.parse(fs19.readFileSync(path19.join(ROOT, "package.json"), "utf8")).version || VERSION;
+  VERSION = JSON.parse(fs21.readFileSync(path21.join(ROOT, "package.json"), "utf8")).version || VERSION;
 } catch {
 }
 function log(message) {
@@ -51680,7 +53161,7 @@ async function selftest() {
       cacheDir: cfg.cacheDir,
       allowActions: Boolean(cfg.allowActions)
     };
-    out.pipelineRootExists = fs19.existsSync(cfg.pipelineRoot);
+    out.pipelineRootExists = fs21.existsSync(cfg.pipelineRoot);
     if (!out.pipelineRootExists) ok = false;
     const status = getStatus(cfg);
     out.snapshots = status.snapshots;

@@ -7,6 +7,11 @@
 // local SQL — no network, no PoB, so it answers "what changed" instantly.
 import { queryWarehouse } from './warehouse.mjs';
 import { latestByCharacter } from './paths.mjs';
+import {
+  listPoe2Snapshots,
+  readPoe2History,
+  readPoe2Snapshot
+} from './poe2/store.mjs';
 
 const MAX_ROWS = 500;
 
@@ -381,6 +386,265 @@ export function characterDiff(cfg, { characterName, from, to } = {}) {
       );
     }
   }
+  result.text = sections.join('\n');
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// PoE2 timeline & diff (JSONL history + WeGame snapshot files, zero stash)
+// ---------------------------------------------------------------------------
+
+function resolvePoe2Character(cfg, requested) {
+  const trimmed = requested && String(requested).trim() ? String(requested).trim() : '';
+  if (trimmed) return trimmed;
+  const rows = readPoe2History(cfg, 'character');
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    if (rows[i]?.characterName) return String(rows[i].characterName);
+  }
+  const latest = listPoe2Snapshots(cfg).find((entry) => entry && entry.ok !== false && entry.characterName);
+  if (latest?.characterName) return String(latest.characterName);
+  throw new Error('无法确定 PoE2 角色：暂无本地 PoE2 快照');
+}
+
+/** Snapshot timeline for one PoE2 character (newest first, from character.jsonl). */
+export function poe2CharacterTimeline(cfg, { characterName, limit = 10 } = {}) {
+  const name = resolvePoe2Character(cfg, characterName);
+  const max = Math.max(2, Math.min(60, Number(limit) || 10));
+  const rawRows = readPoe2History(cfg, 'character').filter(
+    (row) => row && String(row.characterName || '') === name && row.snapshotId
+  );
+
+  // Deduplicate by snapshotId (keep latest entry per id), sort newest -> oldest.
+  const byId = new Map();
+  for (const row of rawRows) {
+    byId.set(String(row.snapshotId), row);
+  }
+  const sortedNewest = [...byId.values()]
+    .sort((a, b) => String(b.snapshotId).localeCompare(String(a.snapshotId)))
+    .slice(0, max);
+
+  if (sortedNewest.length === 0) {
+    return {
+      ok: false,
+      game: 'poe2',
+      characterName: name,
+      snapshots: [],
+      error: `PoE2 本地历史里没有角色「${name}」的快照`
+    };
+  }
+
+  const enriched = sortedNewest.map((row) => ({
+    snapshotId: String(row.snapshotId),
+    time: row.time ?? null,
+    level: row.level == null ? null : Number(row.level),
+    league: row.league ?? null,
+    passiveNodes: row.talentNodeCount == null ? null : Number(row.talentNodeCount),
+    weaponSet1Nodes: row.weaponSet1Nodes == null ? null : Number(row.weaponSet1Nodes),
+    weaponSet2Nodes: row.weaponSet2Nodes == null ? null : Number(row.weaponSet2Nodes),
+    gems: row.skillCount == null ? null : Number(row.skillCount),
+    treeJewels: row.treeJewelCount == null ? null : Number(row.treeJewelCount),
+    // PoE2 WeGame API exposes no stash/currency; never fabricate or reuse PoE1 wealth.
+    divine: null,
+    chaos: null,
+    metrics: null,
+    gearKeys: row.equipmentKeys && typeof row.equipmentKeys === 'object' ? row.equipmentKeys : {}
+  }));
+
+  // Compute deltas oldest -> newest
+  const ascending = [...enriched].reverse();
+  for (let i = 1; i < ascending.length; i += 1) {
+    const prev = ascending[i - 1];
+    const now = ascending[i];
+    const changedSlots = [];
+    for (const slot of new Set([...Object.keys(prev.gearKeys), ...Object.keys(now.gearKeys)])) {
+      if (prev.gearKeys[slot] !== now.gearKeys[slot]) changedSlots.push(slot);
+    }
+    now.delta = {
+      level: now.level != null && prev.level != null ? now.level - prev.level : null,
+      nodes: now.passiveNodes != null && prev.passiveNodes != null ? now.passiveNodes - prev.passiveNodes : null,
+      gems: now.gems != null && prev.gems != null ? now.gems - prev.gems : null,
+      divine: null,
+      chaos: null,
+      gearSlots: changedSlots
+    };
+  }
+
+  const lines = [`PoE2 角色 ${name} 的快照时间线（新→旧，共 ${enriched.length} 个；WeGame 无仓库通货接口）：`];
+  for (const row of enriched) {
+    const delta = row.delta;
+    const bits = [];
+    if (delta) {
+      if (delta.gearSlots.length) bits.push(`装备换 ${delta.gearSlots.join('/')}`);
+      if (delta.nodes) bits.push(`天赋 ${delta.nodes > 0 ? '+' : ''}${delta.nodes}`);
+      if (delta.gems) bits.push(`技能 ${delta.gems > 0 ? '+' : ''}${delta.gems}`);
+      if (delta.level) bits.push(`等级 ${delta.level > 0 ? '+' : ''}${delta.level}`);
+    }
+    lines.push(
+      `- ${row.snapshotId} ${row.time ?? ''} Lv${row.level ?? '?'} · 天赋 ${row.passiveNodes ?? '?'} · 技能 ${row.gems ?? '?'}` +
+        (bits.length ? `  ← 变化：${bits.join('，')}` : '  ← 无变化')
+    );
+  }
+
+  return {
+    ok: true,
+    game: 'poe2',
+    characterName: name,
+    count: enriched.length,
+    snapshots: enriched,
+    text: lines.join('\n')
+  };
+}
+
+/** Point-in-time diff between two PoE2 snapshots of the same character. */
+export function poe2CharacterDiff(cfg, { characterName, from, to } = {}) {
+  const name = resolvePoe2Character(cfg, characterName);
+  const charSnapshots = listPoe2Snapshots(cfg).filter(
+    (entry) => entry && entry.ok !== false && String(entry.characterName || '') === name && entry.snapshotId
+  );
+  const toId = to && to !== 'latest' ? String(to) : charSnapshots[0]?.snapshotId ?? null;
+  const fromId =
+    from && from !== 'latest'
+      ? String(from)
+      : charSnapshots.find((entry) => String(entry.snapshotId) !== toId)?.snapshotId ?? null;
+  if (!fromId || !toId) {
+    throw new Error(`PoE2 角色「${name}」快照不足两个，无法对比`);
+  }
+
+  const snapBefore = readPoe2Snapshot(cfg, fromId, { characterName: name });
+  const snapAfter = readPoe2Snapshot(cfg, toId, { characterName: name });
+  const sumBefore = snapBefore.summary || {};
+  const sumAfter = snapAfter.summary || {};
+
+  const result = {
+    ok: true,
+    game: 'poe2',
+    characterName: name,
+    from: fromId,
+    to: toId,
+    gear: [],
+    passives: { added: [], removed: [], masteryChanged: [] },
+    skills: { added: [], removed: [], changed: [] },
+    wealth: [],
+    wealthComparable: false
+  };
+
+  // Equipment diff (slot-by-slot + swap detection)
+  const gearBefore = new Map();
+  for (const item of sumBefore.equipment || []) {
+    if (item?.slot) gearBefore.set(item.slot, item);
+  }
+  const gearAfter = new Map();
+  for (const item of sumAfter.equipment || []) {
+    if (item?.slot) gearAfter.set(item.slot, item);
+  }
+  const rawGear = [];
+  for (const slot of new Set([...gearBefore.keys(), ...gearAfter.keys()])) {
+    const before = gearBefore.get(slot) ?? null;
+    const after = gearAfter.get(slot) ?? null;
+    if ((before?.itemKey ?? '') === (after?.itemKey ?? '')) continue;
+    rawGear.push({
+      slot,
+      itemKeyFrom: before?.itemKey ?? null,
+      itemKeyTo: after?.itemKey ?? null,
+      from: before ? { name: before.name || before.typeLine, typeLine: before.typeLine, ilvl: before.ilvl ?? null, links: null } : null,
+      to: after ? { name: after.name || after.typeLine, typeLine: after.typeLine, ilvl: after.ilvl ?? null, links: null } : null
+    });
+  }
+  const consumed = new Set();
+  for (let i = 0; i < rawGear.length; i += 1) {
+    if (consumed.has(i)) continue;
+    const a = rawGear[i];
+    let paired = false;
+    for (let j = i + 1; j < rawGear.length; j += 1) {
+      if (consumed.has(j)) continue;
+      const b = rawGear[j];
+      if (a.itemKeyFrom && a.itemKeyTo && b.itemKeyFrom === a.itemKeyTo && b.itemKeyTo === a.itemKeyFrom) {
+        result.gear.push({ slots: [a.slot, b.slot], swap: true, from: a.from, to: a.to });
+        consumed.add(j);
+        paired = true;
+        break;
+      }
+    }
+    if (!paired) {
+      result.gear.push({ slot: a.slot, from: a.from, to: a.to });
+    }
+  }
+
+  // Talent hashes diff
+  const hashesBefore = new Set((sumBefore.talents?.hashes || []).map(Number));
+  const hashesAfter = new Set((sumAfter.talents?.hashes || []).map(Number));
+  for (const nodeId of hashesAfter) {
+    if (!hashesBefore.has(nodeId)) result.passives.added.push({ nodeId, name: null, kind: 'talent' });
+  }
+  for (const nodeId of hashesBefore) {
+    if (!hashesAfter.has(nodeId)) result.passives.removed.push({ nodeId, name: null, kind: 'talent' });
+  }
+
+  // Skill diff
+  const skillMap = (summary) => {
+    const map = new Map();
+    for (const sk of summary.skills || []) {
+      const label = sk?.name || sk?.id;
+      if (!label) continue;
+      const supports = Array.isArray(sk.supports) ? sk.supports.map((s) => s?.name || s?.id).filter(Boolean).sort().join('+') : '';
+      map.set(String(label), {
+        slot: sk.slot || 'Skill',
+        gem: String(label),
+        level: sk.level ?? null,
+        quality: sk.quality ?? null,
+        supports
+      });
+    }
+    return map;
+  };
+  const skillsBefore = skillMap(sumBefore);
+  const skillsAfter = skillMap(sumAfter);
+  for (const [key, sk] of skillsAfter) {
+    const before = skillsBefore.get(key);
+    if (!before) {
+      result.skills.added.push({ slot: sk.slot, gem: sk.gem, level: sk.level, quality: sk.quality });
+    } else if (before.level !== sk.level || before.quality !== sk.quality || before.supports !== sk.supports) {
+      result.skills.changed.push({
+        slot: sk.slot,
+        gem: sk.gem,
+        from: { level: before.level, quality: before.quality },
+        to: { level: sk.level, quality: sk.quality }
+      });
+    }
+  }
+  for (const [key, sk] of skillsBefore) {
+    if (!skillsAfter.has(key)) {
+      result.skills.removed.push({ slot: sk.slot, gem: sk.gem });
+    }
+  }
+
+  const sections = [`[PoE2] ${name}：${fromId} → ${toId}`];
+  if (result.gear.length === 0) {
+    sections.push('装备：无变化');
+  } else {
+    sections.push(`装备（${result.gear.length} 处变化）：`);
+    for (const item of result.gear) {
+      const describe = (entry) => (entry ? `${entry.name ?? entry.typeLine}` : '（空）');
+      if (item.swap) {
+        sections.push(`- ${item.slots.join(' ↔ ')} 互换：${describe(item.from)} ↔ ${describe(item.to)}`);
+      } else {
+        sections.push(`- ${item.slot}：${describe(item.from)} → ${describe(item.to)}`);
+      }
+    }
+  }
+  if (!result.passives.added.length && !result.passives.removed.length) {
+    sections.push('天赋：无变化');
+  } else {
+    sections.push(`天赋：新增 ${result.passives.added.length} 点，退出 ${result.passives.removed.length} 点`);
+  }
+  if (!result.skills.added.length && !result.skills.removed.length && !result.skills.changed.length) {
+    sections.push('技能：无变化');
+  } else {
+    for (const sk of result.skills.added) sections.push(`技能新增：${sk.gem} Lv${sk.level ?? '?'}`);
+    for (const sk of result.skills.removed) sections.push(`技能移除：${sk.gem}`);
+    for (const sk of result.skills.changed) sections.push(`技能变化：${sk.gem} Lv${sk.from.level ?? '?'}→${sk.to.level ?? '?'}`);
+  }
+  sections.push('通货：PoE2 WeGame 接口不含仓库/通货数据');
   result.text = sections.join('\n');
   return result;
 }

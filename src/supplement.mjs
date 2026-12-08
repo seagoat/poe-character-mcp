@@ -141,7 +141,22 @@ export function normalizeEntities(input = {}) {
         .filter((entry) => entry.slot || entry.itemText)
     : [];
   const grafts = Array.isArray(input.grafts) ? input.grafts : [];
-  return { spectres, animateGuardian, grafts, mercenary: input.mercenary ?? null };
+  const weaponSetNotes =
+    typeof input.weaponSetNotes === 'string' && input.weaponSetNotes.trim()
+      ? input.weaponSetNotes.trim()
+      : null;
+  const spiritNotes =
+    typeof input.spiritNotes === 'string' && input.spiritNotes.trim()
+      ? input.spiritNotes.trim()
+      : null;
+  return {
+    spectres,
+    animateGuardian,
+    grafts,
+    mercenary: input.mercenary ?? null,
+    ...(weaponSetNotes ? { weaponSetNotes } : {}),
+    ...(spiritNotes ? { spiritNotes } : {})
+  };
 }
 
 function normalizeConfigInputs(input = {}) {
@@ -536,9 +551,9 @@ export function applySupplementToXml(xml, supplement) {
  *
  * @returns {{found: boolean, characterName: string|null, applied?: object, skipped?: string[], storedOnly?: object, reason?: string}}
  */
-export function mergeIntoPobFile(cfg, { filePath, snapshot, game = 'poe1' }) {
+export function mergeIntoPobFile(cfg, { filePath, snapshot, game = 'poe1', characterName: explicitCharName = null }) {
   if (!filePath) return { found: false, characterName: null, reason: 'no export path' };
-  const characterName = characterNameForSnapshot(cfg, snapshot);
+  const characterName = explicitCharName || (game === 'poe1' ? characterNameForSnapshot(cfg, snapshot) : null);
   if (!characterName) return { found: false, characterName: null, reason: 'snapshot has no character name' };
 
   const supplement = loadSupplement(cfg, { game, characterName });

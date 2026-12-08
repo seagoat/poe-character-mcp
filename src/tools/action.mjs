@@ -135,24 +135,57 @@ export function registerActionTools(server) {
   server.registerTool(
     'pob_export',
     {
-      title: 'Export a Path of Building build (PoE1)',
+      title: 'Export a Path of Building build (PoE1 & PoE2)',
       description:
-        'PoE1 only: generate a PoB build file from a snapshot (English item names/mods via the local translation table), ' +
-        'publish it into the configured PoB Builds folder, and optionally launch PoB. Takes 20-40 s. ' +
-        'Saved character supplements (see character_supplement_set) are merged into the XML afterwards: spectres and ' +
-        'custom modifiers are written; Animate Guardian gear is reported but not written yet.',
+        'Generate a PoB/PoB2 XML build file from a snapshot (English item names/mods via the local translation table) ' +
+        'and merge saved character supplements (see character_supplement_set) afterwards. ' +
+        'PoE1: runs the PowerShell exporter (~20-40 s). PoE2: runs the native JS PoB2 XML exporter (<1 s).',
       inputSchema: {
+        game: z.enum(['poe1', 'poe2']).optional().describe('Game: poe1 (default) or poe2'),
         snapshot: snapshotSchema,
         characterName: z
           .string()
           .optional()
           .describe('Character channel (see characters_list); when set, snapshot defaults to that character\'s latest snapshot'),
-        format: z.enum(['xml', 'json']).optional().describe('xml (default) for the installed PoB, json for dev-mode PoB'),
-        open: z.boolean().optional().describe('Launch the PoB executable after exporting (default false)')
+        format: z.enum(['xml', 'json']).optional().describe('xml (default) for the installed PoB, json for dev-mode PoB (PoE1 only)'),
+        open: z.boolean().optional().describe('Launch the PoB executable after exporting (PoE1 only, default false)')
       }
     },
     safe(async (args = {}) => {
       const cfg = loadConfig();
+      const game = args.game || 'poe1';
+      if (game === 'poe2') {
+        const fs = await import('node:fs');
+        const { exportPoe2ToPobXml } = await import('../poe2/pob-export.mjs');
+        const { mergeIntoPobFile } = await import('../supplement.mjs');
+        const result = exportPoe2ToPobXml(cfg, {
+          snapshot: args.snapshot,
+          characterName: args.characterName
+        });
+        let supplements = null;
+        if (result.ok && result.path) {
+          try {
+            supplements = mergeIntoPobFile(cfg, {
+              game: 'poe2',
+              filePath: result.path,
+              snapshot: result.snapshotId,
+              characterName: result.characterName
+            });
+            if (supplements.found && result.publishedTo && fs.existsSync(result.publishedTo)) {
+              const copy = mergeIntoPobFile(cfg, {
+                game: 'poe2',
+                filePath: result.publishedTo,
+                snapshot: result.snapshotId,
+                characterName: result.characterName
+              });
+              supplements.published = { filePath: result.publishedTo, applied: copy.applied, skipped: copy.skipped };
+            }
+          } catch (error) {
+            supplements = { found: false, error: error && error.message ? error.message : String(error) };
+          }
+        }
+        return json({ ...result, supplements });
+      }
       const { resolveSnapshotId } = await import('../paths.mjs');
       const resolvedSnapshot = resolveSnapshotId(cfg, args.snapshot, { characterName: args.characterName });
       const result = await runPobExport(cfg, { ...args, snapshot: resolvedSnapshot });
