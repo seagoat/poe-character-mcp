@@ -359,6 +359,31 @@ async function requestJson(cfg, endpoint, url, warnings) {
   throw lastError || new Error('PoE2 API ' + endpoint + ' failed');
 }
 
+// The share link only carries the share_code token, not the character name: the
+// name (and account/level/class) comes back from GetRoleInfo. Probe it before
+// registering a role so the registry key always equals the real character channel
+// and the first snapshot lands under the right name.
+export async function probeShareCode(cfg, shareCode) {
+  const code = normalizeShareCode(shareCode);
+  const warnings = [];
+  const json = await requestJson(cfg, 'GetRoleInfo', buildEndpointUrl(code, 'GetRoleInfo', {}), warnings);
+  const role = json && json.result && json.result.role ? json.result.role : null;
+  if (!role || role.openid == null || role.role_id == null) {
+    throw new Error('PoE2 API GetRoleInfo returned no usable role block (openid/role_id missing)');
+  }
+  const returned = json.result.share_code ? String(json.result.share_code) : null;
+  return {
+    characterName: role.name ? String(role.name) : null,
+    level: role.level == null ? null : Number(role.level),
+    className: role.class_name || null,
+    accountName: role.account_name || null,
+    league: role.league_id || null,
+    shareCode: returned || code,
+    shareCodeMasked: maskShareCode(returned || code),
+    warnings
+  };
+}
+
 // Fetch the full profile of the shared role: role info first, then the six
 // other endpoints with the openid/role_id learned from it. Requests are
 // serialized with cfg.poe2.fetchDelayMs between them (default 300 ms).

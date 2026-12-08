@@ -2490,6 +2490,7 @@ __export(source_exports, {
   listShareTargets: () => listShareTargets,
   maskShareCode: () => maskShareCode,
   normalizeShareCode: () => normalizeShareCode,
+  probeShareCode: () => probeShareCode,
   readRolesRegistry: () => readRolesRegistry,
   removeRole: () => removeRole,
   resolveShareCode: () => resolveShareCode,
@@ -2773,6 +2774,26 @@ async function requestJson(cfg, endpoint, url3, warnings) {
     return json3;
   }
   throw lastError || new Error("PoE2 API " + endpoint + " failed");
+}
+async function probeShareCode(cfg, shareCode) {
+  const code = normalizeShareCode(shareCode);
+  const warnings = [];
+  const json3 = await requestJson(cfg, "GetRoleInfo", buildEndpointUrl(code, "GetRoleInfo", {}), warnings);
+  const role = json3 && json3.result && json3.result.role ? json3.result.role : null;
+  if (!role || role.openid == null || role.role_id == null) {
+    throw new Error("PoE2 API GetRoleInfo returned no usable role block (openid/role_id missing)");
+  }
+  const returned = json3.result.share_code ? String(json3.result.share_code) : null;
+  return {
+    characterName: role.name ? String(role.name) : null,
+    level: role.level == null ? null : Number(role.level),
+    className: role.class_name || null,
+    accountName: role.account_name || null,
+    league: role.league_id || null,
+    shareCode: returned || code,
+    shareCodeMasked: maskShareCode(returned || code),
+    warnings
+  };
 }
 async function fetchPoe2Bundle(cfg, { shareCode, characterName } = {}) {
   const poe2 = poe2Config(cfg);
@@ -52710,10 +52731,10 @@ function registerActionTools(server) {
     "poe2_add_character",
     {
       title: "Add a PoE2 character from a WeGame share link",
-      description: "Register another PoE2 character channel: paste the WeGame companion share link (or its bare share_code) plus the character name shown in game. The role is persisted under <poe2.root>/data/share_codes/roles.json (user state, survives upgrades) and appears in characters_list game=poe2. By default it also fetches the first snapshot for that role (~2-4 s).",
+      description: "Register another PoE2 character channel: paste the WeGame companion share link (or its bare share_code) and the character name is detected from the API (GetRoleInfo) \u2014 pass characterName only to override it. The role is persisted under <poe2.root>/data/share_codes/roles.json (user state, survives upgrades) and appears in characters_list game=poe2. By default it also fetches the first snapshot for that role (~2-4 s).",
       inputSchema: {
-        characterName: external_exports.string().min(1).describe("Character name as shown in PoE2 (the channel name)"),
         shareLink: external_exports.string().min(16).describe("Full WeGame share link (contains share_code=...) or the bare share_code value"),
+        characterName: external_exports.string().optional().describe("Optional override; normally omitted because the name comes back from GetRoleInfo"),
         fetch: external_exports.boolean().optional().describe("Fetch a snapshot immediately (default true)"),
         accountName: external_exports.string().optional().describe("Optional account label for display"),
         league: external_exports.string().optional().describe("Optional league label (overrides the configured default)")
@@ -52726,18 +52747,23 @@ function registerActionTools(server) {
         throw new Error("Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0). Read-only tools still work.");
       }
       const source = await Promise.resolve().then(() => (init_source(), source_exports));
-      const room = String(args.characterName).trim();
+      const probe = await source.probeShareCode(cfg, args.shareLink);
+      const room = String(args.characterName || probe.characterName || "").trim();
+      if (!room) throw new Error("GetRoleInfo returned no role name; pass characterName explicitly");
       const stored = source.upsertRole(cfg, {
         characterName: room,
-        shareCode: args.shareLink,
-        accountName: args.accountName,
-        league: args.league
+        shareCode: probe.shareCode,
+        accountName: args.accountName || probe.accountName,
+        league: args.league || probe.league
       });
       const fetched = args.fetch === false ? null : await fetchPoe2IntoStore(cfg, room);
       return json2({
         game: "poe2",
         ok: true,
         characterName: room,
+        detectedName: probe.characterName,
+        level: probe.level,
+        className: probe.className,
         shareCodeMasked: maskCode(stored.shareCode),
         registryFile: source.rolesRegistryPath(cfg),
         fetched: Boolean(fetched),
