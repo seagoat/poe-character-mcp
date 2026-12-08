@@ -32,5 +32,25 @@
   },
   "files": [
     "release"
-  ]
+  ],
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "path-of-exile",
+    "poe",
+    "poe2",
+    "character",
+    "snapshot",
+    "wegame",
+    "tencent"
+  ],
+  "homepage": "https://github.com/seagoat/poe-character-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seagoat/poe-character-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/seagoat/poe-character-mcp/issues"
+  }
 }
