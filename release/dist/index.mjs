@@ -2794,11 +2794,11 @@ async function probeShareCode(cfg, shareCode) {
   const code = normalizeShareCode(shareCode);
   const warnings = [];
   const json3 = await requestJson(cfg, "GetRoleInfo", buildEndpointUrl(code, "GetRoleInfo", {}), warnings);
-  const role = json3 && json3.result && json3.result.role ? json3.result.role : null;
+  const role = json3 && json3.role ? json3.role : null;
   if (!role || role.openid == null || role.role_id == null) {
     throw new Error("PoE2 API GetRoleInfo returned no usable role block (openid/role_id missing)");
   }
-  const returned = json3.result.share_code ? String(json3.result.share_code) : null;
+  const returned = json3.share_code ? String(json3.share_code) : null;
   return {
     characterName: role.name ? String(role.name) : null,
     level: role.level == null ? null : Number(role.level),

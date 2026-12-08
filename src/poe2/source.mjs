@@ -388,11 +388,14 @@ export async function probeShareCode(cfg, shareCode) {
   const code = normalizeShareCode(shareCode);
   const warnings = [];
   const json = await requestJson(cfg, 'GetRoleInfo', buildEndpointUrl(code, 'GetRoleInfo', {}), warnings);
-  const role = json && json.result && json.result.role ? json.result.role : null;
+  // The response is { result: { error_code, ... }, role: {...}, share_code: '...' }:
+  // requestJson already validated result.error_code, so read role/share_code off the
+  // top level (this is also what fetchPoe2Bundle does).
+  const role = json && json.role ? json.role : null;
   if (!role || role.openid == null || role.role_id == null) {
     throw new Error('PoE2 API GetRoleInfo returned no usable role block (openid/role_id missing)');
   }
-  const returned = json.result.share_code ? String(json.result.share_code) : null;
+  const returned = json.share_code ? String(json.share_code) : null;
   return {
     characterName: role.name ? String(role.name) : null,
     level: role.level == null ? null : Number(role.level),
