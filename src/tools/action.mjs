@@ -436,7 +436,13 @@ export function registerActionTools(server) {
           .optional()
           .describe('Character channel (see characters_list); when set, snapshot defaults to that character\'s latest snapshot'),
         format: z.enum(['xml', 'json']).optional().describe('xml (default) for the installed PoB, json for dev-mode PoB (PoE1 only)'),
-        open: z.boolean().optional().describe('Launch the PoB executable after exporting (PoE1 only, default false)')
+        open: z.boolean().optional().describe('Launch the PoB executable after exporting (PoE1 only, default false)'),
+        mainSkill: z
+          .string()
+          .optional()
+          .describe(
+            'PoE2 only: build-intent main skill (CN or EN). Forces mainSocketGroup so DPS is computed for the skill the player actually plays (e.g. 烈焰爆破)'
+          )
       }
     },
     safe(async (args = {}) => {
@@ -448,7 +454,8 @@ export function registerActionTools(server) {
         const { mergeIntoPobFile } = await import('../supplement.mjs');
         const result = exportPoe2ToPobXml(cfg, {
           snapshot: args.snapshot,
-          characterName: args.characterName
+          characterName: args.characterName,
+          mainSkill: args.mainSkill
         });
         let supplements = null;
         if (result.ok && result.path) {

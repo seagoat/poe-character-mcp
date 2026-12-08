@@ -376,7 +376,7 @@ function buildTreeJewelItemText(entry, jewelMeta, translator, stats) {
   return lines.join('\n');
 }
 
-function buildSkillsXml(rawSkills, profile, translator, stats, keyDataSkills = []) {
+function buildSkillsXml(rawSkills, profile, translator, stats, keyDataSkills = [], mainSkillHint = null) {
   const groups = [];
   const normalizeSkill = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   // DPS hints from the helper APIs: GetRoleProfile.skillsDps first, then the
@@ -479,6 +479,28 @@ function buildSkillsXml(rawSkills, profile, translator, stats, keyDataSkills = [
   stats.skills = groups.length;
   stats.mainSkillName = groups[mainSocketGroup - 1]?.label || null;
   stats.dpsHints = dpsHints.map((h) => ({ name: h.rawName, dps: h.dps }));
+  if (mainSkillHint) {
+    // The build goal knows the intended main skill (e.g. 烈焰爆破). Prefer it over
+    // the DPS heuristic: a weapon-set build can expose several skills and the
+    // highest documented DPS is not always what the player is actually playing.
+    const hintEn =
+      (typeof translator.resolveGem === 'function' && translator.resolveGem(mainSkillHint)?.name) || String(mainSkillHint);
+    const wantSlug = normalizeSkill(hintEn);
+    const matched = groups.findIndex((g) => {
+      const labelSlug = normalizeSkill(g.label);
+      return labelSlug === wantSlug || (labelSlug && wantSlug && (labelSlug.includes(wantSlug) || wantSlug.includes(labelSlug)));
+    });
+    if (matched >= 0) {
+      mainSocketGroup = matched + 1;
+      stats.mainSkillName = groups[matched].label;
+      stats.mainSkillSource = 'goal';
+    } else {
+      stats.mainSkillSource = 'heuristic';
+      stats.mainSkillHintMissed = String(mainSkillHint);
+    }
+  } else {
+    stats.mainSkillSource = 'heuristic';
+  }
 
   const skillLines = [
     '\t<Skills sortGemsByDPSField="CombinedDPS" activeSkillSet="1" sortGemsByDPS="true" defaultGemQuality="0" defaultGemLevel="normalMaximum" showSupportGemTypes="ALL">',
@@ -504,10 +526,10 @@ function buildSkillsXml(rawSkills, profile, translator, stats, keyDataSkills = [
   skillLines.push('\t\t</SkillSet>');
   skillLines.push('\t</Skills>');
 
-  return { xml: skillLines.join('\n'), mainSocketGroup };
+  return { xml: skillLines.join('\n'), mainSocketGroup, mainSkillName: stats.mainSkillName ?? null };
 }
 
-export function exportPoe2ToPobXml(cfg, { snapshot, characterName } = {}) {
+export function exportPoe2ToPobXml(cfg, { snapshot, characterName, mainSkill } = {}) {
   const snapshotId = resolvePoe2SnapshotId(cfg, snapshot || 'latest', { characterName });
   const rawDir = poe2RawDir(cfg, snapshotId);
 
@@ -637,7 +659,8 @@ export function exportPoe2ToPobXml(cfg, { snapshot, characterName } = {}) {
     profileRaw.profile || profileRaw,
     translator,
     stats,
-    Array.isArray(keyDataRaw?.data?.skills) ? keyDataRaw.data.skills : []
+    Array.isArray(keyDataRaw?.data?.skills) ? keyDataRaw.data.skills : [],
+    mainSkill || null
   );
 
   // --- 4. Campaign permanent quest_stats -> ConfigSet ---
@@ -721,6 +744,9 @@ export function exportPoe2ToPobXml(cfg, { snapshot, characterName } = {}) {
     ascendClassName: classMeta.ascendClassName,
     level: charLevel,
     treeVersion: tree.version || '0_5',
+    mainSkill: stats.mainSkillName ?? null,
+    mainSkillRequested: mainSkill || null,
+    mainSkillSource: stats.mainSkillSource ?? null,
     path: snapXmlPath,
     publishedTo: latestXmlPath,
     translatedPct,

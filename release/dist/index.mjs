@@ -7561,7 +7561,7 @@ function buildTreeJewelItemText(entry, jewelMeta, translator, stats) {
   lines.push(...explicitLines);
   return lines.join("\n");
 }
-function buildSkillsXml(rawSkills, profile, translator, stats, keyDataSkills = []) {
+function buildSkillsXml(rawSkills, profile, translator, stats, keyDataSkills = [], mainSkillHint = null) {
   const groups = [];
   const normalizeSkill = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
   const profileSkills = Array.isArray(profile?.skillsDps) ? profile.skillsDps : Array.isArray(profile?.skills) ? profile.skills : [];
@@ -7644,6 +7644,24 @@ function buildSkillsXml(rawSkills, profile, translator, stats, keyDataSkills = [
   stats.skills = groups.length;
   stats.mainSkillName = groups[mainSocketGroup - 1]?.label || null;
   stats.dpsHints = dpsHints.map((h) => ({ name: h.rawName, dps: h.dps }));
+  if (mainSkillHint) {
+    const hintEn = typeof translator.resolveGem === "function" && translator.resolveGem(mainSkillHint)?.name || String(mainSkillHint);
+    const wantSlug = normalizeSkill(hintEn);
+    const matched = groups.findIndex((g) => {
+      const labelSlug = normalizeSkill(g.label);
+      return labelSlug === wantSlug || labelSlug && wantSlug && (labelSlug.includes(wantSlug) || wantSlug.includes(labelSlug));
+    });
+    if (matched >= 0) {
+      mainSocketGroup = matched + 1;
+      stats.mainSkillName = groups[matched].label;
+      stats.mainSkillSource = "goal";
+    } else {
+      stats.mainSkillSource = "heuristic";
+      stats.mainSkillHintMissed = String(mainSkillHint);
+    }
+  } else {
+    stats.mainSkillSource = "heuristic";
+  }
   const skillLines = [
     '	<Skills sortGemsByDPSField="CombinedDPS" activeSkillSet="1" sortGemsByDPS="true" defaultGemQuality="0" defaultGemLevel="normalMaximum" showSupportGemTypes="ALL">',
     '		<SkillSet id="1">'
@@ -7667,9 +7685,9 @@ function buildSkillsXml(rawSkills, profile, translator, stats, keyDataSkills = [
   }
   skillLines.push("		</SkillSet>");
   skillLines.push("	</Skills>");
-  return { xml: skillLines.join("\n"), mainSocketGroup };
+  return { xml: skillLines.join("\n"), mainSocketGroup, mainSkillName: stats.mainSkillName ?? null };
 }
-function exportPoe2ToPobXml(cfg, { snapshot, characterName } = {}) {
+function exportPoe2ToPobXml(cfg, { snapshot, characterName, mainSkill } = {}) {
   const snapshotId = resolvePoe2SnapshotId(cfg, snapshot || "latest", { characterName });
   const rawDir = poe2RawDir(cfg, snapshotId);
   const roleInfo = readJson3(path16.join(rawDir, "GetRoleInfo.json")) || {};
@@ -7781,7 +7799,8 @@ ${xmlText(itemText)}
     profileRaw.profile || profileRaw,
     translator,
     stats,
-    Array.isArray(keyDataRaw?.data?.skills) ? keyDataRaw.data.skills : []
+    Array.isArray(keyDataRaw?.data?.skills) ? keyDataRaw.data.skills : [],
+    mainSkill || null
   );
   const questCustomLines = [];
   for (const qs of tt.quest_stats || []) {
@@ -7849,6 +7868,9 @@ ${xmlText(itemText)}
     ascendClassName: classMeta.ascendClassName,
     level: charLevel,
     treeVersion: tree.version || "0_5",
+    mainSkill: stats.mainSkillName ?? null,
+    mainSkillRequested: mainSkill || null,
+    mainSkillSource: stats.mainSkillSource ?? null,
     path: snapXmlPath,
     publishedTo: latestXmlPath,
     translatedPct,
@@ -53285,7 +53307,10 @@ function registerActionTools(server) {
         snapshot: snapshotSchema2,
         characterName: external_exports.string().optional().describe("Character channel (see characters_list); when set, snapshot defaults to that character's latest snapshot"),
         format: external_exports.enum(["xml", "json"]).optional().describe("xml (default) for the installed PoB, json for dev-mode PoB (PoE1 only)"),
-        open: external_exports.boolean().optional().describe("Launch the PoB executable after exporting (PoE1 only, default false)")
+        open: external_exports.boolean().optional().describe("Launch the PoB executable after exporting (PoE1 only, default false)"),
+        mainSkill: external_exports.string().optional().describe(
+          "PoE2 only: build-intent main skill (CN or EN). Forces mainSocketGroup so DPS is computed for the skill the player actually plays (e.g. \u70C8\u7130\u7206\u7834)"
+        )
       }
     },
     safe(async (args = {}) => {
@@ -53297,7 +53322,8 @@ function registerActionTools(server) {
         const { mergeIntoPobFile: mergeIntoPobFile2 } = await Promise.resolve().then(() => (init_supplement(), supplement_exports));
         const result2 = exportPoe2ToPobXml2(cfg, {
           snapshot: args.snapshot,
-          characterName: args.characterName
+          characterName: args.characterName,
+          mainSkill: args.mainSkill
         });
         let supplements2 = null;
         if (result2.ok && result2.path) {
