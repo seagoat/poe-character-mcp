@@ -2486,12 +2486,15 @@ var source_exports = {};
 __export(source_exports, {
   POE2_CURRENCY_ENDPOINT: () => POE2_CURRENCY_ENDPOINT,
   POE2_ENDPOINTS: () => POE2_ENDPOINTS,
+  POE2_KEY_DATA_ENDPOINT: () => POE2_KEY_DATA_ENDPOINT,
   currencyFromRaw: () => currencyFromRaw,
+  fetchKeyData: () => fetchKeyData,
   fetchPoe2Bundle: () => fetchPoe2Bundle,
   fetchPoe2Role: () => fetchPoe2Role,
   fetchSeasonCurrency: () => fetchSeasonCurrency,
   listShareTargets: () => listShareTargets,
   maskShareCode: () => maskShareCode,
+  normalizeKeyData: () => normalizeKeyData,
   normalizeShareCode: () => normalizeShareCode,
   probeShareCode: () => probeShareCode,
   readRolesRegistry: () => readRolesRegistry,
@@ -2506,6 +2509,91 @@ __export(source_exports, {
 });
 import fs5 from "node:fs";
 import path6 from "node:path";
+async function requestJsonPost(cfg, endpoint, body, warnings) {
+  const poe2 = poe2Config(cfg);
+  const timeoutMs = Math.max(1e3, Number(poe2.timeoutMs) || 3e4);
+  const retryDelayMs = Math.max(0, Number(poe2.fetchDelayMs) || 0);
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt > 0) await sleep2(retryDelayMs);
+    let response;
+    try {
+      response = await fetch(API_BASE + "/" + endpoint, {
+        method: "POST",
+        headers: { ...REQUEST_HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, from_src: "poe2_helper" }),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+    } catch (error63) {
+      const timedOut = error63 && (error63.name === "TimeoutError" || error63.name === "AbortError");
+      throw new Error(
+        "PoE2 API " + endpoint + " request failed: " + (timedOut ? "timed out after " + timeoutMs + " ms" : error63 && error63.message ? error63.message : String(error63))
+      );
+    }
+    if (response.status >= 500 && attempt === 0) {
+      lastError = new Error("PoE2 API " + endpoint + " failed: HTTP " + response.status);
+      if (Array.isArray(warnings)) warnings.push(endpoint + " answered HTTP " + response.status + "; retried once");
+      continue;
+    }
+    if (!response.ok) throw new Error("PoE2 API " + endpoint + " failed: HTTP " + response.status);
+    const text = await response.text();
+    let json3;
+    try {
+      json3 = JSON.parse(text);
+    } catch (error63) {
+      throw new Error("PoE2 API " + endpoint + " returned invalid JSON: " + error63.message);
+    }
+    if (!json3 || typeof json3 !== "object" || !json3.result) {
+      throw new Error("PoE2 API " + endpoint + ' returned an unexpected response (missing "result")');
+    }
+    if (Number(json3.result.error_code) !== 0) {
+      throw new Error(
+        "PoE2 API " + endpoint + " returned error_code=" + String(json3.result.error_code) + (json3.result.error_message ? " (" + String(json3.result.error_message) + ")" : "")
+      );
+    }
+    return json3;
+  }
+  throw lastError || new Error("PoE2 API " + endpoint + " failed");
+}
+function normalizeKeyData(data) {
+  if (!data || typeof data !== "object") return null;
+  const number7 = (value) => {
+    if (value == null || value === "") return null;
+    const parsed = Number(String(value).replace("%", ""));
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const resist = data.resist_attr || {};
+  const abilities = data.abilities || {};
+  return {
+    life: number7(data.life),
+    mana: number7(data.mana),
+    spirit: number7(data.spirit),
+    rarity: number7(data.rarity),
+    movementVelocity: number7(data.movement_velocity),
+    evasion: number7(data.defense_attr && data.defense_attr.value),
+    evasionLabel: data.defense_attr && data.defense_attr.name || null,
+    evasionRate: number7(data.regen_attr && data.regen_attr.value),
+    evasionRateLabel: data.regen_attr && data.regen_attr.name || null,
+    resistances: {
+      fire: number7(resist.fire_resistance),
+      cold: number7(resist.cold_resistance),
+      lightning: number7(resist.lightning_resistance),
+      chaos: number7(resist.chaos_resistance)
+    },
+    damageIncrease: number7(data.damage_inc && data.damage_inc.value),
+    skillLevelIncrease: number7(data.skill_level_inc),
+    attributes: {
+      strength: number7(abilities.strength),
+      dexterity: number7(abilities.dexterity),
+      intelligence: number7(abilities.intelligence)
+    },
+    skills: Array.isArray(data.skills) ? data.skills.map((skill) => ({
+      name: skill && skill.name ? String(skill.name) : null,
+      totalDps: skill ? number7(skill.total_dps) : null
+    })) : [],
+    source: POE2_KEY_DATA_ENDPOINT
+  };
+}
 function sleep2(ms) {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
 }
@@ -2862,6 +2950,19 @@ async function fetchPoe2Bundle(cfg, { shareCode, characterName } = {}) {
   } catch (error63) {
     warnings.push("GetSeasonCurrencySummary failed: " + (error63 && error63.message ? error63.message : String(error63)));
   }
+  let keyData = null;
+  try {
+    const keyRaw = await requestJsonPost(
+      cfg,
+      POE2_KEY_DATA_ENDPOINT,
+      { openid: identity.openid, role_id: identity.role_id, share_code: shareCodeUsed },
+      warnings
+    );
+    raw[POE2_KEY_DATA_ENDPOINT] = keyRaw;
+    keyData = normalizeKeyData(keyRaw.data);
+  } catch (error63) {
+    warnings.push("GetRoleKeyData failed: " + (error63 && error63.message ? error63.message : String(error63)));
+  }
   const rawReturned = raw.GetRoleInfo ? raw.GetRoleInfo.share_code : null;
   const shareCodeReturned = rawReturned ? String(rawReturned) : null;
   const file2 = target && target.shareCodeFile ? target.shareCodeFile : shareCodeFilePath(cfg);
@@ -2890,7 +2991,33 @@ async function fetchPoe2Bundle(cfg, { shareCode, characterName } = {}) {
     openid: identity.openid,
     roleId: identity.role_id,
     currency,
+    keyData,
     raw,
+    warnings
+  };
+}
+async function fetchKeyData(cfg, { characterName } = {}) {
+  const target = resolveShareTarget(cfg, characterName);
+  const warnings = [];
+  const info = await requestJson(cfg, "GetRoleInfo", buildEndpointUrl(target.shareCode, "GetRoleInfo", {}), warnings);
+  const role = info && info.role ? info.role : null;
+  if (!role || role.openid == null || role.role_id == null) {
+    throw new Error("PoE2 API GetRoleInfo returned no usable role block (openid/role_id missing)");
+  }
+  const raw = await requestJsonPost(
+    cfg,
+    POE2_KEY_DATA_ENDPOINT,
+    { openid: String(role.openid), role_id: String(role.role_id), share_code: target.shareCode },
+    warnings
+  );
+  const keyData = normalizeKeyData(raw.data);
+  if (!keyData) throw new Error("GetRoleKeyData returned no data");
+  return {
+    ...keyData,
+    characterName: target.characterName || (role.name ? String(role.name) : null),
+    level: role.level == null ? null : Number(role.level),
+    className: role.class_name || null,
+    fetchedAt: (/* @__PURE__ */ new Date()).toISOString(),
     warnings
   };
 }
@@ -2974,7 +3101,7 @@ async function fetchPoe2Role(cfg) {
     };
   }
 }
-var API_BASE, POE2_ENDPOINTS, POE2_CURRENCY_ENDPOINT, DESKTOP_UA, REQUEST_HEADERS;
+var API_BASE, POE2_ENDPOINTS, POE2_CURRENCY_ENDPOINT, POE2_KEY_DATA_ENDPOINT, DESKTOP_UA, REQUEST_HEADERS;
 var init_source = __esm({
   "src/poe2/source.mjs"() {
     API_BASE = "https://www.wegame.com.cn/api/v1/wegame.pallas.poe2.Profile";
@@ -2988,6 +3115,7 @@ var init_source = __esm({
       "GetRoleSummary"
     ];
     POE2_CURRENCY_ENDPOINT = "GetSeasonCurrencySummary";
+    POE2_KEY_DATA_ENDPOINT = "GetRoleKeyData";
     DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     REQUEST_HEADERS = {
       "User-Agent": DESKTOP_UA,
@@ -3328,6 +3456,7 @@ function normalizePoe2(bundle) {
     ),
     source: "GetSeasonCurrencySummary"
   } : null;
+  const keyData = asObject(bundle.keyData);
   const profile = profileBlock(raw.GetRoleProfile, raw.GetRoleSummary);
   const counts = {
     equipment: equipment.length,
@@ -3371,6 +3500,7 @@ function normalizePoe2(bundle) {
     talents,
     profile,
     wealth,
+    keyData,
     warnings
   };
   return { summary, items };
@@ -3822,7 +3952,8 @@ var init_store = __esm({
       "GetTalentTree",
       "GetRoleProfile",
       "GetRoleSummary",
-      "GetSeasonCurrencySummary"
+      "GetSeasonCurrencySummary",
+      "GetRoleKeyData"
     ];
     TRACKED_KINDS = /* @__PURE__ */ new Set(["equipment", "tree"]);
     HISTORY_NAMES = /* @__PURE__ */ new Set(["character", "items"]);
@@ -52983,6 +53114,61 @@ function registerActionTools(server) {
         generatedAt: summary.generatedAt || null,
         fetchedAt: summary.fetchedAt || null,
         ...summary.wealth ? {} : { hint: "\u8BE5\u5FEB\u7167\u6CA1\u6709\u8D5B\u5B63\u901A\u8D27\u6570\u636E\uFF08\u65E7\u5FEB\u7167\u6216\u63A5\u53E3\u672A\u8FD4\u56DE\uFF09\uFF1B\u7528 live=true \u6216\u91CD\u65B0\u6293\u53D6\u5FEB\u7167" }
+      });
+    })
+  );
+  server.registerTool(
+    "poe2_key_data",
+    {
+      title: "PoE2 official key stats (life/mana/evasion/resists/spirit/DPS)",
+      description: 'The "\u5173\u952E\u6570\u636E" card of the WeGame helper page for one role: life, mana, evasion value/rate, four resistances, spirit, rarity, movement speed, attributes and per-skill DPS. Reads the newest snapshot, falls back to the newest snapshot of that character that has the block, then to a live API read. Official helper numbers can differ from local PoB math (different snapshot moment / unbuffed panel values).',
+      inputSchema: {
+        characterName: external_exports.string().optional().describe("PoE2 character channel (default: latest global PoE2 snapshot)"),
+        snapshot: snapshotSchema2,
+        live: external_exports.boolean().optional().describe("Query WeGame now instead of reading the newest snapshot (default false)")
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      if (!cfg.poe2.enabled) throw new Error("PoE2 is disabled in config (poe2.enabled=false / POE2_ENABLED=0)");
+      const store = await Promise.resolve().then(() => (init_store(), store_exports));
+      const source = await Promise.resolve().then(() => (init_source(), source_exports));
+      if (args.live) {
+        if (!cfg.allowActions) {
+          throw new Error("Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0).");
+        }
+        const live = await source.fetchKeyData(cfg, { characterName: args.characterName });
+        return json2({ game: "poe2", ok: true, live: true, snapshotId: null, ...live });
+      }
+      let snapshotId = args.snapshot && args.snapshot !== "latest" ? args.snapshot : store.latestPoe2SnapshotId(cfg, { characterName: args.characterName });
+      if (!snapshotId) throw new Error("No PoE2 snapshot yet for this character; fetch one first");
+      let summary = store.readPoe2Snapshot(cfg, snapshotId).summary || {};
+      const effectiveName = summary.character && summary.character.name || args.characterName || null;
+      if (!summary.keyData && effectiveName) {
+        const altId = store.latestPoe2SnapshotId(cfg, { characterName: effectiveName });
+        if (altId && altId !== snapshotId) {
+          const alt = store.readPoe2Snapshot(cfg, altId).summary || {};
+          if (alt.keyData) {
+            summary = alt;
+            snapshotId = altId;
+          }
+        }
+      }
+      if (!summary.keyData && cfg.allowActions) {
+        const live = await source.fetchKeyData(cfg, { characterName: effectiveName || args.characterName });
+        return json2({ game: "poe2", ok: true, live: true, snapshotId, ...live });
+      }
+      return json2({
+        game: "poe2",
+        ok: true,
+        live: false,
+        snapshotId,
+        characterName: summary.character && summary.character.name || args.characterName || null,
+        level: summary.character && summary.character.level || null,
+        className: summary.character && summary.character.className || null,
+        keyData: summary.keyData || null,
+        generatedAt: summary.generatedAt || null,
+        ...summary.keyData ? {} : { hint: "\u8BE5\u5FEB\u7167\u6CA1\u6709\u5B98\u65B9\u9762\u677F\u6570\u636E\uFF08\u65E7\u5FEB\u7167\uFF09\uFF1B\u7528 live=true \u6216\u91CD\u65B0\u6293\u53D6\u5FEB\u7167" }
       });
     })
   );

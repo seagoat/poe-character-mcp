@@ -34,6 +34,103 @@ export const POE2_ENDPOINTS = [
 // what the helper page shows next to the character: divine + exalted orbs.
 export const POE2_CURRENCY_ENDPOINT = 'GetSeasonCurrencySummary';
 
+// The helper page's "关键数据" card. Some endpoints (this one, GetRoleList) are
+// POST endpoints in the official helper bundle, so keep the request shapes apart
+// from the GET ones above.
+export const POE2_KEY_DATA_ENDPOINT = 'GetRoleKeyData';
+
+async function requestJsonPost(cfg, endpoint, body, warnings) {
+  const poe2 = poe2Config(cfg);
+  const timeoutMs = Math.max(1000, Number(poe2.timeoutMs) || 30000);
+  const retryDelayMs = Math.max(0, Number(poe2.fetchDelayMs) || 0);
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt > 0) await sleep(retryDelayMs);
+    let response;
+    try {
+      response = await fetch(API_BASE + '/' + endpoint, {
+        method: 'POST',
+        headers: { ...REQUEST_HEADERS, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, from_src: 'poe2_helper' }),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+    } catch (error) {
+      const timedOut = error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+      throw new Error(
+        'PoE2 API ' + endpoint + ' request failed: ' +
+          (timedOut ? 'timed out after ' + timeoutMs + ' ms' : (error && error.message ? error.message : String(error)))
+      );
+    }
+    if (response.status >= 500 && attempt === 0) {
+      lastError = new Error('PoE2 API ' + endpoint + ' failed: HTTP ' + response.status);
+      if (Array.isArray(warnings)) warnings.push(endpoint + ' answered HTTP ' + response.status + '; retried once');
+      continue;
+    }
+    if (!response.ok) throw new Error('PoE2 API ' + endpoint + ' failed: HTTP ' + response.status);
+    const text = await response.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch (error) {
+      throw new Error('PoE2 API ' + endpoint + ' returned invalid JSON: ' + error.message);
+    }
+    if (!json || typeof json !== 'object' || !json.result) {
+      throw new Error('PoE2 API ' + endpoint + ' returned an unexpected response (missing "result")');
+    }
+    if (Number(json.result.error_code) !== 0) {
+      throw new Error(
+        'PoE2 API ' + endpoint + ' returned error_code=' + String(json.result.error_code) +
+          (json.result.error_message ? ' (' + String(json.result.error_message) + ')' : '')
+      );
+    }
+    return json;
+  }
+  throw lastError || new Error('PoE2 API ' + endpoint + ' failed');
+}
+
+/** Normalize GetRoleKeyData.data into the local vocabulary. */
+export function normalizeKeyData(data) {
+  if (!data || typeof data !== 'object') return null;
+  const number = (value) => {
+    if (value == null || value === '') return null;
+    const parsed = Number(String(value).replace('%', ''));
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const resist = data.resist_attr || {};
+  const abilities = data.abilities || {};
+  return {
+    life: number(data.life),
+    mana: number(data.mana),
+    spirit: number(data.spirit),
+    rarity: number(data.rarity),
+    movementVelocity: number(data.movement_velocity),
+    evasion: number(data.defense_attr && data.defense_attr.value),
+    evasionLabel: (data.defense_attr && data.defense_attr.name) || null,
+    evasionRate: number(data.regen_attr && data.regen_attr.value),
+    evasionRateLabel: (data.regen_attr && data.regen_attr.name) || null,
+    resistances: {
+      fire: number(resist.fire_resistance),
+      cold: number(resist.cold_resistance),
+      lightning: number(resist.lightning_resistance),
+      chaos: number(resist.chaos_resistance)
+    },
+    damageIncrease: number(data.damage_inc && data.damage_inc.value),
+    skillLevelIncrease: number(data.skill_level_inc),
+    attributes: {
+      strength: number(abilities.strength),
+      dexterity: number(abilities.dexterity),
+      intelligence: number(abilities.intelligence)
+    },
+    skills: Array.isArray(data.skills)
+      ? data.skills.map((skill) => ({
+          name: skill && skill.name ? String(skill.name) : null,
+          totalDps: skill ? number(skill.total_dps) : null
+        }))
+      : [],
+    source: POE2_KEY_DATA_ENDPOINT
+  };
+}
+
 // Desktop Chrome UA: the API rejects/tarpits some non-browser agents.
 const DESKTOP_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -467,6 +564,22 @@ export async function fetchPoe2Bundle(cfg, { shareCode, characterName } = {}) {
     warnings.push('GetSeasonCurrencySummary failed: ' + (error && error.message ? error.message : String(error)));
   }
 
+  // Key stats the helper page shows (life/mana/evasion/resists/spirit/attributes/
+  // per-skill DPS). Best effort as well.
+  let keyData = null;
+  try {
+    const keyRaw = await requestJsonPost(
+      cfg,
+      POE2_KEY_DATA_ENDPOINT,
+      { openid: identity.openid, role_id: identity.role_id, share_code: shareCodeUsed },
+      warnings
+    );
+    raw[POE2_KEY_DATA_ENDPOINT] = keyRaw;
+    keyData = normalizeKeyData(keyRaw.data);
+  } catch (error) {
+    warnings.push('GetRoleKeyData failed: ' + (error && error.message ? error.message : String(error)));
+  }
+
   // The API rotates the share code; persist the newest one atomically. With a
   // multi-role dictionary the rotated code is stored per character.
   const rawReturned = raw.GetRoleInfo ? raw.GetRoleInfo.share_code : null;
@@ -499,7 +612,35 @@ export async function fetchPoe2Bundle(cfg, { shareCode, characterName } = {}) {
     openid: identity.openid,
     roleId: identity.role_id,
     currency,
+    keyData,
     raw,
+    warnings
+  };
+}
+
+/** Live GetRoleKeyData for one role (no snapshot). */
+export async function fetchKeyData(cfg, { characterName } = {}) {
+  const target = resolveShareTarget(cfg, characterName);
+  const warnings = [];
+  const info = await requestJson(cfg, 'GetRoleInfo', buildEndpointUrl(target.shareCode, 'GetRoleInfo', {}), warnings);
+  const role = info && info.role ? info.role : null;
+  if (!role || role.openid == null || role.role_id == null) {
+    throw new Error('PoE2 API GetRoleInfo returned no usable role block (openid/role_id missing)');
+  }
+  const raw = await requestJsonPost(
+    cfg,
+    POE2_KEY_DATA_ENDPOINT,
+    { openid: String(role.openid), role_id: String(role.role_id), share_code: target.shareCode },
+    warnings
+  );
+  const keyData = normalizeKeyData(raw.data);
+  if (!keyData) throw new Error('GetRoleKeyData returned no data');
+  return {
+    ...keyData,
+    characterName: target.characterName || (role.name ? String(role.name) : null),
+    level: role.level == null ? null : Number(role.level),
+    className: role.class_name || null,
+    fetchedAt: new Date().toISOString(),
     warnings
   };
 }

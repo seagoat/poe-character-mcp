@@ -28,7 +28,8 @@ const RAW_ENDPOINTS = [
   'GetTalentTree',
   'GetRoleProfile',
   'GetRoleSummary',
-  'GetSeasonCurrencySummary'
+  'GetSeasonCurrencySummary',
+  'GetRoleKeyData'
 ];
 
 // Only these item kinds are diffed between snapshots (socketed runes/jewels

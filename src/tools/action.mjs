@@ -303,6 +303,69 @@ export function registerActionTools(server) {
   );
 
   server.registerTool(
+    'poe2_key_data',
+    {
+      title: 'PoE2 official key stats (life/mana/evasion/resists/spirit/DPS)',
+      description:
+        'The "关键数据" card of the WeGame helper page for one role: life, mana, evasion value/rate, four resistances, ' +
+        'spirit, rarity, movement speed, attributes and per-skill DPS. Reads the newest snapshot, falls back to the newest ' +
+        'snapshot of that character that has the block, then to a live API read. Official helper numbers can differ from ' +
+        'local PoB math (different snapshot moment / unbuffed panel values).',
+      inputSchema: {
+        characterName: z.string().optional().describe('PoE2 character channel (default: latest global PoE2 snapshot)'),
+        snapshot: snapshotSchema,
+        live: z.boolean().optional().describe('Query WeGame now instead of reading the newest snapshot (default false)')
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      if (!cfg.poe2.enabled) throw new Error('PoE2 is disabled in config (poe2.enabled=false / POE2_ENABLED=0)');
+      const store = await import('../poe2/store.mjs');
+      const source = await import('../poe2/source.mjs');
+      if (args.live) {
+        if (!cfg.allowActions) {
+          throw new Error('Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0).');
+        }
+        const live = await source.fetchKeyData(cfg, { characterName: args.characterName });
+        return json({ game: 'poe2', ok: true, live: true, snapshotId: null, ...live });
+      }
+      let snapshotId =
+        args.snapshot && args.snapshot !== 'latest'
+          ? args.snapshot
+          : store.latestPoe2SnapshotId(cfg, { characterName: args.characterName });
+      if (!snapshotId) throw new Error('No PoE2 snapshot yet for this character; fetch one first');
+      let summary = store.readPoe2Snapshot(cfg, snapshotId).summary || {};
+      const effectiveName = (summary.character && summary.character.name) || args.characterName || null;
+      if (!summary.keyData && effectiveName) {
+        const altId = store.latestPoe2SnapshotId(cfg, { characterName: effectiveName });
+        if (altId && altId !== snapshotId) {
+          const alt = store.readPoe2Snapshot(cfg, altId).summary || {};
+          if (alt.keyData) {
+            summary = alt;
+            snapshotId = altId;
+          }
+        }
+      }
+      if (!summary.keyData && cfg.allowActions) {
+        const live = await source.fetchKeyData(cfg, { characterName: effectiveName || args.characterName });
+        return json({ game: 'poe2', ok: true, live: true, snapshotId, ...live });
+      }
+      return json({
+        game: 'poe2',
+        ok: true,
+        live: false,
+        snapshotId,
+        characterName: (summary.character && summary.character.name) || args.characterName || null,
+        level: (summary.character && summary.character.level) || null,
+        className: (summary.character && summary.character.className) || null,
+        keyData: summary.keyData || null,
+        generatedAt: summary.generatedAt || null,
+        ...(summary.keyData ? {} : { hint: '该快照没有官方面板数据（旧快照）；用 live=true 或重新抓取快照' })
+      });
+    })
+  );
+
+  server.registerTool(
     'history_ingest',
     {
       title: 'Ingest character dimension history (skills + passives) into the warehouse',

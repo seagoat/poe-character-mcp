@@ -411,6 +411,11 @@ export function normalizePoe2(bundle) {
       }
     : null;
 
+  // --- helper page key stats (life/mana/evasion/resists/spirit/DPS) --------
+  // Produced by source.fetchPoe2Bundle from the POST GetRoleKeyData endpoint;
+  // old snapshots simply have no keyData block.
+  const keyData = asObject(bundle.keyData);
+
   // --- role / counts ------------------------------------------------------
   const profile = profileBlock(raw.GetRoleProfile, raw.GetRoleSummary);
   const counts = {
@@ -458,6 +463,7 @@ export function normalizePoe2(bundle) {
     talents,
     profile,
     wealth,
+    keyData,
     warnings
   };
 
