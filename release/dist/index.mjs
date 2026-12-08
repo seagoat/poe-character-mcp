@@ -88,6 +88,40 @@ function loadConfig({ reload = false } = {}) {
   cfg.htmlServerPort = Math.max(0, Math.min(65535, Number(cfg.htmlServerPort) || 5862));
   cfg.poe2 = { ...DEFAULTS.poe2, ...homeConf.poe2 || {}, ...fileConfig.poe2 || {}, ...envOverrides().poe2 || {} };
   cfg.poe2.root = path.resolve(String(cfg.poe2.root));
+  const homeRoot = path.join(os.homedir(), ".poe-copilot");
+  if (!fs.existsSync(cfg.poe2.root) && fs.existsSync(path.join(homeRoot, "data", "poe2_cn"))) {
+    cfg.poe2.root = path.join(homeRoot, "data", "poe2_cn");
+  }
+  if (!fs.existsSync(cfg.poe2.root)) {
+    if (!process.env.PO2_ROOT_KEEP_DEV_PATH && !fs.existsSync(cfg.poe2.root)) {
+      cfg.poe2.root = path.join(homeRoot, "data", "poe2_cn");
+    }
+  }
+  if (!fs.existsSync(cfg.treeDataDir)) {
+    const treeFallbacks = [
+      path.join(homeRoot, "pob", "poe1", "src", "TreeData"),
+      path.join(homeRoot, "pob", "poe1", "TreeData")
+    ];
+    for (const base of treeFallbacks) {
+      if (!fs.existsSync(base)) continue;
+      const versions = fs.readdirSync(base).filter((n) => /^3_\d+$/.test(n)).sort((a, b) => Number(b.split("_")[1]) - Number(a.split("_")[1]));
+      if (versions.length) {
+        cfg.treeDataDir = path.join(base, versions[0]);
+        break;
+      }
+    }
+  }
+  if (!fs.existsSync(cfg.translationCsvDir)) {
+    const autoTranslate = path.join(homeRoot, "translate", "zh-rCN");
+    if (fs.existsSync(autoTranslate)) cfg.translationCsvDir = autoTranslate;
+  }
+  if (!fs.existsSync(cfg.poe2.treeDataDir)) {
+    const base = path.join(homeRoot, "pob", "poe2", "src", "TreeData");
+    if (fs.existsSync(base)) {
+      const versions = fs.readdirSync(base).filter((n) => /^0_\d+$/.test(n)).sort((a, b) => Number(b.split("_")[1]) - Number(a.split("_")[1]));
+      if (versions.length) cfg.poe2.treeDataDir = path.join(base, versions[0]);
+    }
+  }
   cfg.poe2.treeDataDir = String(cfg.poe2.treeDataDir);
   cfg.poe2.fetchDelayMs = Math.max(0, Math.min(5e3, Number(cfg.poe2.fetchDelayMs) || 300));
   cfg.poe2.timeoutMs = Math.max(1e3, Number(cfg.poe2.timeoutMs) || 3e4);

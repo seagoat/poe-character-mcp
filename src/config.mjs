@@ -135,6 +135,48 @@ export function loadConfig({ reload = false } = {}) {
   // Merge the PoE2 block field-by-field so config.json may override one field.
   cfg.poe2 = { ...DEFAULTS.poe2, ...(homeConf.poe2 || {}), ...(fileConfig.poe2 || {}), ...((envOverrides().poe2) || {}) };
   cfg.poe2.root = path.resolve(String(cfg.poe2.root));
+  // A fresh install has no dev checkout: put the WeGame snapshot store under the home dir.
+  const homeRoot = path.join(os.homedir(), '.poe-copilot');
+  if (!fs.existsSync(cfg.poe2.root) && fs.existsSync(path.join(homeRoot, 'data', 'poe2_cn'))) {
+    cfg.poe2.root = path.join(homeRoot, 'data', 'poe2_cn');
+  }
+  if (!fs.existsSync(cfg.poe2.root)) {
+    // No data dir configured at all (first run): use the home dir, it is created on fetch.
+    if (!process.env.PO2_ROOT_KEEP_DEV_PATH && !fs.existsSync(cfg.poe2.root)) {
+      cfg.poe2.root = path.join(homeRoot, 'data', 'poe2_cn');
+    }
+  }
+  if (!fs.existsSync(cfg.treeDataDir)) {
+    const treeFallbacks = [
+      path.join(homeRoot, 'pob', 'poe1', 'src', 'TreeData'),
+      path.join(homeRoot, 'pob', 'poe1', 'TreeData')
+    ];
+    for (const base of treeFallbacks) {
+      if (!fs.existsSync(base)) continue;
+      const versions = fs
+        .readdirSync(base)
+        .filter((n) => /^3_\d+$/.test(n))
+        .sort((a, b) => Number(b.split('_')[1]) - Number(a.split('_')[1]));
+      if (versions.length) {
+        cfg.treeDataDir = path.join(base, versions[0]);
+        break;
+      }
+    }
+  }
+  if (!fs.existsSync(cfg.translationCsvDir)) {
+    const autoTranslate = path.join(homeRoot, 'translate', 'zh-rCN');
+    if (fs.existsSync(autoTranslate)) cfg.translationCsvDir = autoTranslate;
+  }
+  if (!fs.existsSync(cfg.poe2.treeDataDir)) {
+    const base = path.join(homeRoot, 'pob', 'poe2', 'src', 'TreeData');
+    if (fs.existsSync(base)) {
+      const versions = fs
+        .readdirSync(base)
+        .filter((n) => /^0_\d+$/.test(n))
+        .sort((a, b) => Number(b.split('_')[1]) - Number(a.split('_')[1]));
+      if (versions.length) cfg.poe2.treeDataDir = path.join(base, versions[0]);
+    }
+  }
   cfg.poe2.treeDataDir = String(cfg.poe2.treeDataDir);
   cfg.poe2.fetchDelayMs = Math.max(0, Math.min(5000, Number(cfg.poe2.fetchDelayMs) || 300));
   cfg.poe2.timeoutMs = Math.max(1000, Number(cfg.poe2.timeoutMs) || 30000);
