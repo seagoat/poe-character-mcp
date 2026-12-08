@@ -6984,10 +6984,36 @@ function loadPoe2Translator(cfg, { forceReload = false } = {}) {
     if (!key) return null;
     return uniques.get(key) ?? null;
   }
+  const IDOL_ANIMALS = /* @__PURE__ */ new Map([
+    ["\u72D0", "Fox"],
+    ["\u72D0\u72F8", "Fox"],
+    ["\u9ED1\u8C79", "Panther"],
+    ["\u72E1\u5154", "Rabbit"],
+    ["\u5154", "Rabbit"],
+    ["\u72FC", "Wolf"],
+    ["\u718A", "Bear"],
+    ["\u9E70", "Eagle"],
+    ["\u86C7", "Serpent"],
+    ["\u72EE", "Lion"],
+    ["\u9E7F", "Deer"],
+    ["\u91CE\u732A", "Boar"],
+    ["\u86EE\u725B", "Ox"]
+  ]);
+  const RUNE_ALIASES = /* @__PURE__ */ new Map([
+    ["\u9ED1\u8C79\u96D5\u50CF", "Panther Idol"]
+  ]);
   function translateRune(cnName) {
     const key = normalizeKey(cnName);
     if (!key) return null;
-    return runes.get(key) ?? bases.get(key) ?? null;
+    const direct = runes.get(key) ?? bases.get(key);
+    if (direct) return direct;
+    if (RUNE_ALIASES.has(key)) return RUNE_ALIASES.get(key);
+    const idol = key.match(/^(.+?)\u96d5\u50cf$/);
+    if (idol) {
+      const animal = IDOL_ANIMALS.get(idol[1]);
+      if (animal) return animal + " Idol";
+    }
+    return null;
   }
   function resolveGem(cnName) {
     const key = normalizeKey(cnName);
@@ -7425,12 +7451,16 @@ function buildEquipmentItemText(item, translator, stats) {
       continue;
     }
     const runeCn = sock.baseType || sock.typeLine || sock.name || "";
-    const runeEn = translator.translateRune(runeCn);
-    augmentRunes.push(runeEn || "None");
+    let runeEn = translator.translateRune(runeCn);
+    if (!runeEn) {
+      stats.untranslatedRunes.push(runeCn || "(empty name)");
+      runeEn = "Unknown Idol";
+    }
+    augmentRunes.push(runeEn);
   }
-  const rawSocketCount = Array.isArray(item.sockets) ? item.sockets.length : 0;
-  const runeSocketCount = Math.max(augmentRunes.length, rawSocketCount - (socketedJewelMods.length > 0 ? 1 : 0));
-  if (runeSocketCount > 0 && augmentRunes.some((r) => r !== "None")) {
+  const declaredSockets = Array.isArray(item.sockets) ? item.sockets.length : 0;
+  const runeSocketCount = Math.max(declaredSockets, augmentRunes.length);
+  if (runeSocketCount > 0) {
     lines.push(`Sockets: ${Array(runeSocketCount).fill("S").join(" ")}`);
     for (let i = 0; i < runeSocketCount; i++) {
       lines.push(`Rune: ${augmentRunes[i] || "None"}`);
@@ -7644,6 +7674,7 @@ function exportPoe2ToPobXml(cfg, { snapshot, characterName } = {}) {
     modsTotal: 0,
     modsTranslated: 0,
     untranslatedMods: [],
+    untranslatedRunes: [],
     unknownBases: [],
     questStatsTranslated: 0
   };
@@ -7797,7 +7828,8 @@ ${xmlText(itemText)}
     translatedPct,
     warnings: [
       ...stats.unknownBases.map((b) => `\u672A\u8BC6\u522B\u5E95\u6750: ${b}`),
-      ...stats.skippedGems.map((g) => `\u672A\u8BC6\u522B\u5B9D\u77F3: ${g}`)
+      ...stats.skippedGems.map((g) => `\u672A\u8BC6\u522B\u5B9D\u77F3: ${g}`),
+      ...stats.untranslatedRunes.map((r) => `\u672A\u7FFB\u8BD1\u7B26\u6587\uFF08\u6309\u5DF2\u586B\u5145\u63D2\u69FD\u8BA1\u5165\uFF09: ${r}`)
     ],
     stats
   };

@@ -223,7 +223,12 @@ function buildEquipmentItemText(item, translator, stats) {
     lines.push(`Quality: ${quality}`);
   }
 
-  // Handle PoE2 Augment/Rune sockets and socketed runes/idols/soul cores
+  // Handle PoE2 Augment/Rune sockets and socketed runes/idols/soul cores.
+  //
+  // PoB expands "per Socket filled" modifiers from the Rune lines, so a rune whose
+  // CN name has no translation must still be emitted as a FILLED socket. Writing
+  // "None" (the old behaviour) told PoB the socket was empty and silently
+  // under-counted chaos resistance / life / spirit on uniques like Morior Invictus.
   const socketed = Array.isArray(item.socketedItems) ? item.socketedItems : [];
   const augmentRunes = [];
   const socketedJewelMods = [];
@@ -244,13 +249,18 @@ function buildEquipmentItemText(item, translator, stats) {
       continue;
     }
     const runeCn = sock.baseType || sock.typeLine || sock.name || '';
-    const runeEn = translator.translateRune(runeCn);
-    augmentRunes.push(runeEn || 'None');
+    let runeEn = translator.translateRune(runeCn);
+    if (!runeEn) {
+      // Keep the socket filled for per-socket mods; the name is best-effort.
+      stats.untranslatedRunes.push(runeCn || '(empty name)');
+      runeEn = 'Unknown Idol';
+    }
+    augmentRunes.push(runeEn);
   }
 
-  const rawSocketCount = Array.isArray(item.sockets) ? item.sockets.length : 0;
-  const runeSocketCount = Math.max(augmentRunes.length, rawSocketCount - (socketedJewelMods.length > 0 ? 1 : 0));
-  if (runeSocketCount > 0 && augmentRunes.some((r) => r !== 'None')) {
+  const declaredSockets = Array.isArray(item.sockets) ? item.sockets.length : 0;
+  const runeSocketCount = Math.max(declaredSockets, augmentRunes.length);
+  if (runeSocketCount > 0) {
     lines.push(`Sockets: ${Array(runeSocketCount).fill('S').join(' ')}`);
     for (let i = 0; i < runeSocketCount; i++) {
       lines.push(`Rune: ${augmentRunes[i] || 'None'}`);
@@ -497,6 +507,7 @@ export function exportPoe2ToPobXml(cfg, { snapshot, characterName } = {}) {
     modsTotal: 0,
     modsTranslated: 0,
     untranslatedMods: [],
+    untranslatedRunes: [],
     unknownBases: [],
     questStatsTranslated: 0
   };
@@ -680,7 +691,8 @@ export function exportPoe2ToPobXml(cfg, { snapshot, characterName } = {}) {
     translatedPct,
     warnings: [
       ...stats.unknownBases.map((b) => `未识别底材: ${b}`),
-      ...stats.skippedGems.map((g) => `未识别宝石: ${g}`)
+      ...stats.skippedGems.map((g) => `未识别宝石: ${g}`),
+      ...stats.untranslatedRunes.map((r) => `未翻译符文（按已填充插槽计入）: ${r}`)
     ],
     stats
   };

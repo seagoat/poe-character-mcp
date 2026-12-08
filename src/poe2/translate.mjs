@@ -567,10 +567,41 @@ export function loadPoe2Translator(cfg, { forceReload = false } = {}) {
     return uniques.get(key) ?? null;
   }
 
+  // PoE2 idols ("雕像") and some soul cores are newer than the PoECharm catalogs;
+  // without a translation the exporter used to write "Rune: None", which PoB counts
+  // as an EMPTY socket and therefore under-counts "per Socket filled" mods.
+  const IDOL_ANIMALS = new Map([
+    ['\u72d0', 'Fox'],
+    ['\u72d0\u72f8', 'Fox'],
+    ['\u9ed1\u8c79', 'Panther'],
+    ['\u72e1\u5154', 'Rabbit'],
+    ['\u5154', 'Rabbit'],
+    ['\u72fc', 'Wolf'],
+    ['\u718a', 'Bear'],
+    ['\u9e70', 'Eagle'],
+    ['\u86c7', 'Serpent'],
+    ['\u72ee', 'Lion'],
+    ['\u9e7f', 'Deer'],
+    ['\u91ce\u732a', 'Boar'],
+    ['\u86ee\u725b', 'Ox']
+  ]);
+  const RUNE_ALIASES = new Map([
+    ['\u9ed1\u8c79\u96d5\u50cf', 'Panther Idol']
+  ]);
+
   function translateRune(cnName) {
     const key = normalizeKey(cnName);
     if (!key) return null;
-    return runes.get(key) ?? bases.get(key) ?? null;
+    const direct = runes.get(key) ?? bases.get(key);
+    if (direct) return direct;
+    if (RUNE_ALIASES.has(key)) return RUNE_ALIASES.get(key);
+    // "<animal>雕像" -> "<Animal> Idol"
+    const idol = key.match(/^(.+?)\u96d5\u50cf$/);
+    if (idol) {
+      const animal = IDOL_ANIMALS.get(idol[1]);
+      if (animal) return animal + ' Idol';
+    }
+    return null;
   }
 
   function resolveGem(cnName) {
