@@ -12,6 +12,44 @@ const snapshotSchema = z
   .optional()
   .describe('"latest" (default) or a snapshot id such as 20261202-124925');
 
+const maskCode = (value) => {
+  const text = value == null ? '' : String(value);
+  return text ? text.slice(0, 8) + '...' : null;
+};
+
+/**
+ * Fetch one PoE2 role (by character channel) and persist the snapshot. Shared by
+ * fetch_snapshot and poe2_add_character so the "add" flow can fetch immediately.
+ */
+async function fetchPoe2IntoStore(cfg, characterName) {
+  const source = await import('../poe2/source.mjs');
+  const store = await import('../poe2/store.mjs');
+  const target = source.resolveShareTarget(cfg, characterName);
+  const bundle = await source.fetchPoe2Bundle(cfg, {
+    characterName: target.characterName,
+    shareCode: target.shareCode
+  });
+  const saved = store.savePoe2Snapshot(cfg, bundle);
+  const role = bundle.role || {};
+  return {
+    snapshotId: saved.snapshotId,
+    characterName: saved.characterName,
+    counts: saved.counts,
+    character: {
+      name: role.name || null,
+      level: role.level ?? null,
+      className: role.class_name || null,
+      accountName: role.account_name || null,
+      leagueId: role.league_id || null,
+      lastLoginTime: role.last_login_time || null
+    },
+    shareCodeUsed: maskCode(bundle.shareCodeUsed),
+    shareCodeReturned: maskCode(bundle.shareCodeReturned),
+    previousSnapshotId: saved.previousSnapshotId || null,
+    warnings: bundle.warnings || []
+  };
+}
+
 export function registerActionTools(server) {
   server.registerTool(
     'fetch_snapshot',
@@ -38,38 +76,19 @@ export function registerActionTools(server) {
           throw new Error('Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0). Read-only tools still work.');
         }
         const started = Date.now();
-        const source = await import('../poe2/source.mjs');
-        const store = await import('../poe2/store.mjs');
-        const target = source.resolveShareTarget(cfg, args.characterName);
-        const bundle = await source.fetchPoe2Bundle(cfg, {
-          characterName: target.characterName,
-          shareCode: target.shareCode
-        });
-        const saved = store.savePoe2Snapshot(cfg, bundle);
-        const role = bundle.role || {};
-        const mask = (value) => {
-          const text = value == null ? '' : String(value);
-          return text ? text.slice(0, 8) + '...' : null;
-        };
+        const saved = await fetchPoe2IntoStore(cfg, args.characterName);
         return json({
           game: 'poe2',
           ok: true,
           snapshotId: saved.snapshotId,
           characterName: saved.characterName,
           counts: saved.counts,
-          character: {
-            name: role.name || null,
-            level: role.level ?? null,
-            className: role.class_name || null,
-            accountName: role.account_name || null,
-            leagueId: role.league_id || null,
-            lastLoginTime: role.last_login_time || null
-          },
-          shareCodeUsed: mask(bundle.shareCodeUsed),
-          shareCodeReturned: mask(bundle.shareCodeReturned),
-          previousSnapshotId: saved.previousSnapshotId || null,
+          character: saved.character,
+          shareCodeUsed: saved.shareCodeUsed,
+          shareCodeReturned: saved.shareCodeReturned,
+          previousSnapshotId: saved.previousSnapshotId,
           durationMs: Date.now() - started,
-          warnings: bundle.warnings || []
+          warnings: saved.warnings
         });
       }
       const result = await fetchSnapshot(cfg, args);
@@ -92,6 +111,87 @@ export function registerActionTools(server) {
         }
       }
       return json(result);
+    })
+  );
+
+  server.registerTool(
+    'poe2_add_character',
+    {
+      title: 'Add a PoE2 character from a WeGame share link',
+      description:
+        'Register another PoE2 character channel: paste the WeGame companion share link (or its bare share_code) plus ' +
+        'the character name shown in game. The role is persisted under ' +
+        '<poe2.root>/data/share_codes/roles.json (user state, survives upgrades) and appears in characters_list game=poe2. ' +
+        'By default it also fetches the first snapshot for that role (~2-4 s).',
+      inputSchema: {
+        characterName: z.string().min(1).describe('Character name as shown in PoE2 (the channel name)'),
+        shareLink: z
+          .string()
+          .min(16)
+          .describe('Full WeGame share link (contains share_code=...) or the bare share_code value'),
+        fetch: z.boolean().optional().describe('Fetch a snapshot immediately (default true)'),
+        accountName: z.string().optional().describe('Optional account label for display'),
+        league: z.string().optional().describe('Optional league label (overrides the configured default)')
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      if (!cfg.poe2.enabled) throw new Error('PoE2 is disabled in config (poe2.enabled=false / POE2_ENABLED=0)');
+      if (!cfg.allowActions) {
+        throw new Error('Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0). Read-only tools still work.');
+      }
+      const source = await import('../poe2/source.mjs');
+      const room = String(args.characterName).trim();
+      const stored = source.upsertRole(cfg, {
+        characterName: room,
+        shareCode: args.shareLink,
+        accountName: args.accountName,
+        league: args.league
+      });
+      const fetched = args.fetch === false ? null : await fetchPoe2IntoStore(cfg, room);
+      return json({
+        game: 'poe2',
+        ok: true,
+        characterName: room,
+        shareCodeMasked: maskCode(stored.shareCode),
+        registryFile: source.rolesRegistryPath(cfg),
+        fetched: Boolean(fetched),
+        ...(fetched
+          ? {
+              snapshotId: fetched.snapshotId,
+              counts: fetched.counts,
+              character: fetched.character,
+              warnings: fetched.warnings
+            }
+          : {})
+      });
+    })
+  );
+
+  server.registerTool(
+    'poe2_remove_character',
+    {
+      title: 'Remove a runtime-added PoE2 character',
+      description:
+        'Remove a character from the runtime role registry (data/share_codes/roles.json). Configured roles from ' +
+        'config.poe2.shareCodes or the primary share code are not affected; snapshots stay on disk.',
+      inputSchema: {
+        characterName: z.string().min(1).describe('Character channel name to remove')
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const source = await import('../poe2/source.mjs');
+      const room = String(args.characterName).trim();
+      const removed = source.removeRole(cfg, room);
+      return json({
+        game: 'poe2',
+        ok: true,
+        characterName: room,
+        removed,
+        registryFile: source.rolesRegistryPath(cfg),
+        ...(removed ? {} : { hint: '该角色不在运行期注册表里（可能来自 config.poe2.shareCodes 或主分享码）' })
+      });
     })
   );
 

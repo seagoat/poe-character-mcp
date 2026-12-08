@@ -2489,10 +2489,16 @@ __export(source_exports, {
   fetchPoe2Role: () => fetchPoe2Role,
   listShareTargets: () => listShareTargets,
   maskShareCode: () => maskShareCode,
+  normalizeShareCode: () => normalizeShareCode,
+  readRolesRegistry: () => readRolesRegistry,
+  removeRole: () => removeRole,
   resolveShareCode: () => resolveShareCode,
   resolveShareTarget: () => resolveShareTarget,
+  rolesRegistryPath: () => rolesRegistryPath,
   shareCodeFilePath: () => shareCodeFilePath,
-  shareCodePathForCharacter: () => shareCodePathForCharacter
+  shareCodePathForCharacter: () => shareCodePathForCharacter,
+  upsertRole: () => upsertRole,
+  writeRolesRegistry: () => writeRolesRegistry
 });
 import fs5 from "node:fs";
 import path6 from "node:path";
@@ -2525,6 +2531,69 @@ function shareCodePathForCharacter(cfg, characterName) {
   if (!characterName || primaryName && String(characterName) === primaryName) return shareCodeFilePath(cfg);
   if (!poe2.root) return null;
   return path6.join(path6.resolve(String(poe2.root)), "data", "share_codes", shareCodeSlug(characterName) + ".txt");
+}
+function rolesRegistryPath(cfg) {
+  const poe2 = cfg && cfg.poe2 ? cfg.poe2 : {};
+  if (!poe2.root) return null;
+  return path6.join(path6.resolve(String(poe2.root)), "data", "share_codes", "roles.json");
+}
+function readRolesRegistry(cfg) {
+  const file2 = rolesRegistryPath(cfg);
+  if (!file2) return {};
+  try {
+    const parsed = JSON.parse(fs5.readFileSync(file2, "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out = {};
+    for (const [name, value] of Object.entries(parsed)) {
+      if (typeof value === "string") out[name] = { shareCode: value };
+      else if (value && typeof value === "object") out[name] = { ...value };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+function writeRolesRegistry(cfg, roles) {
+  const file2 = rolesRegistryPath(cfg);
+  if (!file2) throw new Error("poe2.root is not configured; cannot persist PoE2 roles");
+  fs5.mkdirSync(path6.dirname(file2), { recursive: true });
+  const tmp = `${file2}.tmp-${process.pid}-${Date.now()}`;
+  fs5.writeFileSync(tmp, JSON.stringify(roles, null, 2) + "\n", "utf8");
+  fs5.renameSync(tmp, file2);
+  return file2;
+}
+function normalizeShareCode(value) {
+  const text = String(value == null ? "" : value).trim();
+  const match2 = /share_code=([^&#\s]+)/i.exec(text);
+  const code = (match2 ? match2[1] : text).trim();
+  if (!/^[A-Za-z0-9_-]{16,}$/.test(code)) {
+    throw new Error(
+      "share code looks invalid: paste the whole WeGame share link (it contains share_code=...) or the bare share_code value"
+    );
+  }
+  return code;
+}
+function upsertRole(cfg, { characterName, shareCode, accountName, league } = {}) {
+  const name = String(characterName == null ? "" : characterName).trim();
+  if (!name) throw new Error("characterName is required");
+  const code = normalizeShareCode(shareCode);
+  const roles = readRolesRegistry(cfg);
+  roles[name] = {
+    shareCode: code,
+    ...accountName ? { accountName: String(accountName).trim() } : {},
+    ...league ? { league: String(league).trim() } : {},
+    addedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  writeRolesRegistry(cfg, roles);
+  return roles[name];
+}
+function removeRole(cfg, characterName) {
+  const name = String(characterName == null ? "" : characterName).trim();
+  const roles = readRolesRegistry(cfg);
+  if (!name || !(name in roles)) return false;
+  delete roles[name];
+  writeRolesRegistry(cfg, roles);
+  return true;
 }
 function listShareTargets(cfg) {
   const poe2 = cfg && cfg.poe2 ? cfg.poe2 : {};
@@ -2575,6 +2644,19 @@ function listShareTargets(cfg) {
     if (!code) continue;
     addTarget({
       characterName,
+      shareCode: code,
+      shareCodeFile: file2,
+      accountName: entry.accountName,
+      league: entry.league
+    });
+  }
+  for (const [name, entry] of Object.entries(readRolesRegistry(cfg))) {
+    const file2 = shareCodePathForCharacter(cfg, name);
+    const rotated = file2 ? readShareCodeFile(file2) : null;
+    const code = rotated || (entry.shareCode ? String(entry.shareCode).trim() : null);
+    if (!code) continue;
+    addTarget({
+      characterName: name,
       shareCode: code,
       shareCodeFile: file2,
       accountName: entry.accountName,
@@ -52538,6 +52620,38 @@ async function runSyncTranslate(cfg, { force = false, offline = false } = {}) {
 
 // src/tools/action.mjs
 var snapshotSchema2 = external_exports.string().optional().describe('"latest" (default) or a snapshot id such as 20261202-124925');
+var maskCode = (value) => {
+  const text = value == null ? "" : String(value);
+  return text ? text.slice(0, 8) + "..." : null;
+};
+async function fetchPoe2IntoStore(cfg, characterName) {
+  const source = await Promise.resolve().then(() => (init_source(), source_exports));
+  const store = await Promise.resolve().then(() => (init_store(), store_exports));
+  const target = source.resolveShareTarget(cfg, characterName);
+  const bundle = await source.fetchPoe2Bundle(cfg, {
+    characterName: target.characterName,
+    shareCode: target.shareCode
+  });
+  const saved = store.savePoe2Snapshot(cfg, bundle);
+  const role = bundle.role || {};
+  return {
+    snapshotId: saved.snapshotId,
+    characterName: saved.characterName,
+    counts: saved.counts,
+    character: {
+      name: role.name || null,
+      level: role.level ?? null,
+      className: role.class_name || null,
+      accountName: role.account_name || null,
+      leagueId: role.league_id || null,
+      lastLoginTime: role.last_login_time || null
+    },
+    shareCodeUsed: maskCode(bundle.shareCodeUsed),
+    shareCodeReturned: maskCode(bundle.shareCodeReturned),
+    previousSnapshotId: saved.previousSnapshotId || null,
+    warnings: bundle.warnings || []
+  };
+}
 function registerActionTools(server) {
   server.registerTool(
     "fetch_snapshot",
@@ -52558,38 +52672,19 @@ function registerActionTools(server) {
           throw new Error("Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0). Read-only tools still work.");
         }
         const started = Date.now();
-        const source = await Promise.resolve().then(() => (init_source(), source_exports));
-        const store = await Promise.resolve().then(() => (init_store(), store_exports));
-        const target = source.resolveShareTarget(cfg, args.characterName);
-        const bundle = await source.fetchPoe2Bundle(cfg, {
-          characterName: target.characterName,
-          shareCode: target.shareCode
-        });
-        const saved = store.savePoe2Snapshot(cfg, bundle);
-        const role = bundle.role || {};
-        const mask = (value) => {
-          const text = value == null ? "" : String(value);
-          return text ? text.slice(0, 8) + "..." : null;
-        };
+        const saved = await fetchPoe2IntoStore(cfg, args.characterName);
         return json2({
           game: "poe2",
           ok: true,
           snapshotId: saved.snapshotId,
           characterName: saved.characterName,
           counts: saved.counts,
-          character: {
-            name: role.name || null,
-            level: role.level ?? null,
-            className: role.class_name || null,
-            accountName: role.account_name || null,
-            leagueId: role.league_id || null,
-            lastLoginTime: role.last_login_time || null
-          },
-          shareCodeUsed: mask(bundle.shareCodeUsed),
-          shareCodeReturned: mask(bundle.shareCodeReturned),
-          previousSnapshotId: saved.previousSnapshotId || null,
+          character: saved.character,
+          shareCodeUsed: saved.shareCodeUsed,
+          shareCodeReturned: saved.shareCodeReturned,
+          previousSnapshotId: saved.previousSnapshotId,
           durationMs: Date.now() - started,
-          warnings: bundle.warnings || []
+          warnings: saved.warnings
         });
       }
       const result = await fetchSnapshot(cfg, args);
@@ -52609,6 +52704,74 @@ function registerActionTools(server) {
         }
       }
       return json2(result);
+    })
+  );
+  server.registerTool(
+    "poe2_add_character",
+    {
+      title: "Add a PoE2 character from a WeGame share link",
+      description: "Register another PoE2 character channel: paste the WeGame companion share link (or its bare share_code) plus the character name shown in game. The role is persisted under <poe2.root>/data/share_codes/roles.json (user state, survives upgrades) and appears in characters_list game=poe2. By default it also fetches the first snapshot for that role (~2-4 s).",
+      inputSchema: {
+        characterName: external_exports.string().min(1).describe("Character name as shown in PoE2 (the channel name)"),
+        shareLink: external_exports.string().min(16).describe("Full WeGame share link (contains share_code=...) or the bare share_code value"),
+        fetch: external_exports.boolean().optional().describe("Fetch a snapshot immediately (default true)"),
+        accountName: external_exports.string().optional().describe("Optional account label for display"),
+        league: external_exports.string().optional().describe("Optional league label (overrides the configured default)")
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      if (!cfg.poe2.enabled) throw new Error("PoE2 is disabled in config (poe2.enabled=false / POE2_ENABLED=0)");
+      if (!cfg.allowActions) {
+        throw new Error("Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0). Read-only tools still work.");
+      }
+      const source = await Promise.resolve().then(() => (init_source(), source_exports));
+      const room = String(args.characterName).trim();
+      const stored = source.upsertRole(cfg, {
+        characterName: room,
+        shareCode: args.shareLink,
+        accountName: args.accountName,
+        league: args.league
+      });
+      const fetched = args.fetch === false ? null : await fetchPoe2IntoStore(cfg, room);
+      return json2({
+        game: "poe2",
+        ok: true,
+        characterName: room,
+        shareCodeMasked: maskCode(stored.shareCode),
+        registryFile: source.rolesRegistryPath(cfg),
+        fetched: Boolean(fetched),
+        ...fetched ? {
+          snapshotId: fetched.snapshotId,
+          counts: fetched.counts,
+          character: fetched.character,
+          warnings: fetched.warnings
+        } : {}
+      });
+    })
+  );
+  server.registerTool(
+    "poe2_remove_character",
+    {
+      title: "Remove a runtime-added PoE2 character",
+      description: "Remove a character from the runtime role registry (data/share_codes/roles.json). Configured roles from config.poe2.shareCodes or the primary share code are not affected; snapshots stay on disk.",
+      inputSchema: {
+        characterName: external_exports.string().min(1).describe("Character channel name to remove")
+      }
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const source = await Promise.resolve().then(() => (init_source(), source_exports));
+      const room = String(args.characterName).trim();
+      const removed = source.removeRole(cfg, room);
+      return json2({
+        game: "poe2",
+        ok: true,
+        characterName: room,
+        removed,
+        registryFile: source.rolesRegistryPath(cfg),
+        ...removed ? {} : { hint: "\u8BE5\u89D2\u8272\u4E0D\u5728\u8FD0\u884C\u671F\u6CE8\u518C\u8868\u91CC\uFF08\u53EF\u80FD\u6765\u81EA config.poe2.shareCodes \u6216\u4E3B\u5206\u4EAB\u7801\uFF09" }
+      });
     })
   );
   server.registerTool(

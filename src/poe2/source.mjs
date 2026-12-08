@@ -77,6 +77,81 @@ export function shareCodePathForCharacter(cfg, characterName) {
   return path.join(path.resolve(String(poe2.root)), 'data', 'share_codes', shareCodeSlug(characterName) + '.txt');
 }
 
+// ── Role registry ───────────────────────────────────────────────────────────
+// Characters added at runtime (WeGame share link pasted in the panel) live in
+// <poe2.root>/data/share_codes/roles.json instead of config.json: the config is a
+// hand-edited dev file, while this is user state that must survive upgrades and
+// stay writable when the package is installed read-only under node_modules.
+export function rolesRegistryPath(cfg) {
+  const poe2 = cfg && cfg.poe2 ? cfg.poe2 : {};
+  if (!poe2.root) return null;
+  return path.join(path.resolve(String(poe2.root)), 'data', 'share_codes', 'roles.json');
+}
+
+export function readRolesRegistry(cfg) {
+  const file = rolesRegistryPath(cfg);
+  if (!file) return {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out = {};
+    for (const [name, value] of Object.entries(parsed)) {
+      if (typeof value === 'string') out[name] = { shareCode: value };
+      else if (value && typeof value === 'object') out[name] = { ...value };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function writeRolesRegistry(cfg, roles) {
+  const file = rolesRegistryPath(cfg);
+  if (!file) throw new Error('poe2.root is not configured; cannot persist PoE2 roles');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmp, JSON.stringify(roles, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmp, file);
+  return file;
+}
+
+/** Accepts a full WeGame share link, a query fragment or the bare share_code. */
+export function normalizeShareCode(value) {
+  const text = String(value == null ? '' : value).trim();
+  const match = /share_code=([^&#\s]+)/i.exec(text);
+  const code = (match ? match[1] : text).trim();
+  if (!/^[A-Za-z0-9_-]{16,}$/.test(code)) {
+    throw new Error(
+      'share code looks invalid: paste the whole WeGame share link (it contains share_code=...) or the bare share_code value'
+    );
+  }
+  return code;
+}
+
+export function upsertRole(cfg, { characterName, shareCode, accountName, league } = {}) {
+  const name = String(characterName == null ? '' : characterName).trim();
+  if (!name) throw new Error('characterName is required');
+  const code = normalizeShareCode(shareCode);
+  const roles = readRolesRegistry(cfg);
+  roles[name] = {
+    shareCode: code,
+    ...(accountName ? { accountName: String(accountName).trim() } : {}),
+    ...(league ? { league: String(league).trim() } : {}),
+    addedAt: new Date().toISOString()
+  };
+  writeRolesRegistry(cfg, roles);
+  return roles[name];
+}
+
+export function removeRole(cfg, characterName) {
+  const name = String(characterName == null ? '' : characterName).trim();
+  const roles = readRolesRegistry(cfg);
+  if (!name || !(name in roles)) return false;
+  delete roles[name];
+  writeRolesRegistry(cfg, roles);
+  return true;
+}
+
 /**
  * All configured PoE2 share targets: the primary character (shareCode +
  * share_code.txt) plus cfg.poe2.shareCodes dictionary entries. Rotated codes in
@@ -134,6 +209,22 @@ export function listShareTargets(cfg) {
     if (!code) continue;
     addTarget({
       characterName,
+      shareCode: code,
+      shareCodeFile: file,
+      accountName: entry.accountName,
+      league: entry.league
+    });
+  }
+
+  // Runtime-added roles (panel "add PoE2 character"): same treatment as configured
+  // dictionary entries, including rotated per-character code files.
+  for (const [name, entry] of Object.entries(readRolesRegistry(cfg))) {
+    const file = shareCodePathForCharacter(cfg, name);
+    const rotated = file ? readShareCodeFile(file) : null;
+    const code = rotated || (entry.shareCode ? String(entry.shareCode).trim() : null);
+    if (!code) continue;
+    addTarget({
+      characterName: name,
       shareCode: code,
       shareCodeFile: file,
       accountName: entry.accountName,
