@@ -115,14 +115,35 @@ export function writeRolesRegistry(cfg, roles) {
   return file;
 }
 
-/** Accepts a full WeGame share link, a query fragment or the bare share_code. */
+/** Accepts every share-link shape WeGame produces, or the bare share_code. */
 export function normalizeShareCode(value) {
   const text = String(value == null ? '' : value).trim();
-  const match = /share_code=([^&#\s]+)/i.exec(text);
-  const code = (match ? match[1] : text).trim();
+  // WeGame hands out three shapes:
+  //   .../poe2/#/share/<token>      (hash route, current helper app)
+  //   .../poe2/?share_code=<token>  (query, older links)
+  //   <token>                       (bare code)
+  const patterns = [
+    /share_code=([^&#\s]+)/i,
+    /#\/share\/([^/?#\s]+)/i,
+    /\/share\/([^/?#\s]+)/i
+  ];
+  let code = text;
+  for (const pattern of patterns) {
+    const match = pattern.exec(text);
+    if (match) {
+      code = match[1];
+      break;
+    }
+  }
+  try {
+    code = decodeURIComponent(code).trim();
+  } catch {
+    // keep the raw text when it is not percent-encoded
+  }
   if (!/^[A-Za-z0-9_-]{16,}$/.test(code)) {
     throw new Error(
-      'share code looks invalid: paste the whole WeGame share link (it contains share_code=...) or the bare share_code value'
+      'share code looks invalid: paste the WeGame share link (either ".../#/share/<code>" or "...?share_code=<code>") ' +
+        'or the bare share_code value'
     );
   }
   return code;

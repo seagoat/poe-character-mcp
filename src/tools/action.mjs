@@ -127,7 +127,7 @@ export function registerActionTools(server) {
         shareLink: z
           .string()
           .min(16)
-          .describe('Full WeGame share link (contains share_code=...) or the bare share_code value'),
+          .describe("WeGame share link ('.../#/share/<code>' or '...?share_code=<code>') or the bare share_code value"),
         characterName: z
           .string()
           .optional()

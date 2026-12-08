@@ -2565,11 +2565,26 @@ function writeRolesRegistry(cfg, roles) {
 }
 function normalizeShareCode(value) {
   const text = String(value == null ? "" : value).trim();
-  const match2 = /share_code=([^&#\s]+)/i.exec(text);
-  const code = (match2 ? match2[1] : text).trim();
+  const patterns = [
+    /share_code=([^&#\s]+)/i,
+    /#\/share\/([^/?#\s]+)/i,
+    /\/share\/([^/?#\s]+)/i
+  ];
+  let code = text;
+  for (const pattern of patterns) {
+    const match2 = pattern.exec(text);
+    if (match2) {
+      code = match2[1];
+      break;
+    }
+  }
+  try {
+    code = decodeURIComponent(code).trim();
+  } catch {
+  }
   if (!/^[A-Za-z0-9_-]{16,}$/.test(code)) {
     throw new Error(
-      "share code looks invalid: paste the whole WeGame share link (it contains share_code=...) or the bare share_code value"
+      'share code looks invalid: paste the WeGame share link (either ".../#/share/<code>" or "...?share_code=<code>") or the bare share_code value'
     );
   }
   return code;
@@ -52733,7 +52748,7 @@ function registerActionTools(server) {
       title: "Add a PoE2 character from a WeGame share link",
       description: "Register another PoE2 character channel: paste the WeGame companion share link (or its bare share_code) and the character name is detected from the API (GetRoleInfo) \u2014 pass characterName only to override it. The role is persisted under <poe2.root>/data/share_codes/roles.json (user state, survives upgrades) and appears in characters_list game=poe2. By default it also fetches the first snapshot for that role (~2-4 s).",
       inputSchema: {
-        shareLink: external_exports.string().min(16).describe("Full WeGame share link (contains share_code=...) or the bare share_code value"),
+        shareLink: external_exports.string().min(16).describe("WeGame share link ('.../#/share/<code>' or '...?share_code=<code>') or the bare share_code value"),
         characterName: external_exports.string().optional().describe("Optional override; normally omitted because the name comes back from GetRoleInfo"),
         fetch: external_exports.boolean().optional().describe("Fetch a snapshot immediately (default true)"),
         accountName: external_exports.string().optional().describe("Optional account label for display"),
