@@ -20,6 +20,24 @@ const currencyToWealth = (currency) => ({
   source: 'GetSeasonCurrencySummary'
 });
 
+const keyDataFromLive = (live) => ({
+  life: live.life,
+  mana: live.mana,
+  spirit: live.spirit,
+  rarity: live.rarity,
+  movementVelocity: live.movementVelocity,
+  evasion: live.evasion,
+  evasionLabel: live.evasionLabel,
+  evasionRate: live.evasionRate,
+  evasionRateLabel: live.evasionRateLabel,
+  resistances: live.resistances,
+  damageIncrease: live.damageIncrease,
+  skillLevelIncrease: live.skillLevelIncrease,
+  attributes: live.attributes,
+  skills: live.skills,
+  source: 'GetRoleKeyData'
+});
+
 const maskCode = (value) => {
   const text = value == null ? '' : String(value);
   return text ? text.slice(0, 8) + '...' : null;
@@ -327,7 +345,7 @@ export function registerActionTools(server) {
           throw new Error('Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0).');
         }
         const live = await source.fetchKeyData(cfg, { characterName: args.characterName });
-        return json({ game: 'poe2', ok: true, live: true, snapshotId: null, ...live });
+        return json({ game: 'poe2', ok: true, live: true, snapshotId: null, characterName: live.characterName, level: live.level, className: live.className, keyData: keyDataFromLive(live), fetchedAt: live.fetchedAt });
       }
       let snapshotId =
         args.snapshot && args.snapshot !== 'latest'
@@ -348,7 +366,7 @@ export function registerActionTools(server) {
       }
       if (!summary.keyData && cfg.allowActions) {
         const live = await source.fetchKeyData(cfg, { characterName: effectiveName || args.characterName });
-        return json({ game: 'poe2', ok: true, live: true, snapshotId, ...live });
+        return json({ game: 'poe2', ok: true, live: true, snapshotId, characterName: live.characterName, level: live.level, className: live.className, keyData: keyDataFromLive(live), fetchedAt: live.fetchedAt });
       }
       return json({
         game: 'poe2',

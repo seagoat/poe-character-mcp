@@ -52879,6 +52879,23 @@ var currencyToWealth = (currency) => ({
   yesterdayExalted: currency && currency.yesterdayExalted != null ? currency.yesterdayExalted : null,
   source: "GetSeasonCurrencySummary"
 });
+var keyDataFromLive = (live) => ({
+  life: live.life,
+  mana: live.mana,
+  spirit: live.spirit,
+  rarity: live.rarity,
+  movementVelocity: live.movementVelocity,
+  evasion: live.evasion,
+  evasionLabel: live.evasionLabel,
+  evasionRate: live.evasionRate,
+  evasionRateLabel: live.evasionRateLabel,
+  resistances: live.resistances,
+  damageIncrease: live.damageIncrease,
+  skillLevelIncrease: live.skillLevelIncrease,
+  attributes: live.attributes,
+  skills: live.skills,
+  source: "GetRoleKeyData"
+});
 var maskCode = (value) => {
   const text = value == null ? "" : String(value);
   return text ? text.slice(0, 8) + "..." : null;
@@ -53138,7 +53155,7 @@ function registerActionTools(server) {
           throw new Error("Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0).");
         }
         const live = await source.fetchKeyData(cfg, { characterName: args.characterName });
-        return json2({ game: "poe2", ok: true, live: true, snapshotId: null, ...live });
+        return json2({ game: "poe2", ok: true, live: true, snapshotId: null, characterName: live.characterName, level: live.level, className: live.className, keyData: keyDataFromLive(live), fetchedAt: live.fetchedAt });
       }
       let snapshotId = args.snapshot && args.snapshot !== "latest" ? args.snapshot : store.latestPoe2SnapshotId(cfg, { characterName: args.characterName });
       if (!snapshotId) throw new Error("No PoE2 snapshot yet for this character; fetch one first");
@@ -53156,7 +53173,7 @@ function registerActionTools(server) {
       }
       if (!summary.keyData && cfg.allowActions) {
         const live = await source.fetchKeyData(cfg, { characterName: effectiveName || args.characterName });
-        return json2({ game: "poe2", ok: true, live: true, snapshotId, ...live });
+        return json2({ game: "poe2", ok: true, live: true, snapshotId, characterName: live.characterName, level: live.level, className: live.className, keyData: keyDataFromLive(live), fetchedAt: live.fetchedAt });
       }
       return json2({
         game: "poe2",
