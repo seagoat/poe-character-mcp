@@ -4912,6 +4912,8 @@ function characterTimeline(cfg, { characterName, limit = 10 } = {}) {
       if (delta.divine) bits.push(`D ${delta.divine > 0 ? "+" : ""}${delta.divine}`);
       if (delta.chaos) bits.push(`C ${delta.chaos > 0 ? "+" : ""}${delta.chaos}`);
       if (delta.level) bits.push(`\u7B49\u7EA7 ${delta.level > 0 ? "+" : ""}${delta.level}`);
+      if (delta.divine) bits.push(`\u795E\u5723 ${delta.divine > 0 ? "+" : ""}${delta.divine}D`);
+      if (delta.exalted) bits.push(`\u5D07\u9AD8 ${delta.exalted > 0 ? "+" : ""}${delta.exalted}`);
     }
     lines.push(
       `- ${row.snapshotId} ${row.time ?? ""} Lv${row.level ?? "?"} \xB7 \u5929\u8D4B ${row.passiveNodes ?? "?"} \xB7 \u5B9D\u77F3 ${row.gems}` + (row.divine == null ? "" : ` \xB7 \u975E\u7ED1\u5B9A ${fmt(row.divine)}D/${fmt(row.chaos)}C`) + (row.metrics && row.metrics.dps != null ? ` \xB7 DPS ${fmt(row.metrics.dps)} / EHP ${fmt(row.metrics.ehp)}` : "") + (bits.length ? `  \u2190 \u53D8\u5316\uFF1A${bits.join("\uFF0C")}` : "  \u2190 \u65E0\u53D8\u5316")
@@ -5162,8 +5164,10 @@ function poe2CharacterTimeline(cfg, { characterName, limit = 10 } = {}) {
     weaponSet2Nodes: row.weaponSet2Nodes == null ? null : Number(row.weaponSet2Nodes),
     gems: row.skillCount == null ? null : Number(row.skillCount),
     treeJewels: row.treeJewelCount == null ? null : Number(row.treeJewelCount),
-    // PoE2 WeGame API exposes no stash/currency; never fabricate or reuse PoE1 wealth.
-    divine: null,
+    // PoE2 has no stash API: these are WeGame season currency totals (per role),
+    // i.e. the closest equivalent to PoE1 liquid wealth. Absent on old snapshots.
+    divine: row.divine == null ? null : Number(row.divine),
+    exalted: row.exalted == null ? null : Number(row.exalted),
     chaos: null,
     metrics: null,
     gearKeys: row.equipmentKeys && typeof row.equipmentKeys === "object" ? row.equipmentKeys : {}
@@ -5180,7 +5184,8 @@ function poe2CharacterTimeline(cfg, { characterName, limit = 10 } = {}) {
       level: now.level != null && prev.level != null ? now.level - prev.level : null,
       nodes: now.passiveNodes != null && prev.passiveNodes != null ? now.passiveNodes - prev.passiveNodes : null,
       gems: now.gems != null && prev.gems != null ? now.gems - prev.gems : null,
-      divine: null,
+      divine: now.divine != null && prev.divine != null ? now.divine - prev.divine : null,
+      exalted: now.exalted != null && prev.exalted != null ? now.exalted - prev.exalted : null,
       chaos: null,
       gearSlots: changedSlots
     };
@@ -52262,7 +52267,7 @@ function registerLocalTools(server) {
     "character_timeline",
     {
       title: "Snapshot timeline with deltas (PoE1 / PoE2)",
-      description: "Recent snapshots of one character (PoE1 warehouse SQL or PoE2 WeGame JSONL history), each with level, passive/talent nodes, socketed gem/skill count, unbound Divine/Chaos (PoE1 only), plus a one-line delta versus the previous snapshot.",
+      description: "Recent snapshots of one character (PoE1 warehouse SQL or PoE2 WeGame JSONL history), each with level, passive/talent nodes, socketed gem/skill count, unbound Divine/Chaos (PoE1) or WeGame season Divine/Exalted (PoE2), plus a one-line delta versus the previous snapshot.",
       inputSchema: inputSchema({
         game: gameSchema,
         characterName: external_exports.string().optional().describe("Character name; default = the active/latest character"),

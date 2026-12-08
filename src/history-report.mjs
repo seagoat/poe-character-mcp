@@ -145,6 +145,8 @@ export function characterTimeline(cfg, { characterName, limit = 10 } = {}) {
       if (delta.divine) bits.push(`D ${delta.divine > 0 ? '+' : ''}${delta.divine}`);
       if (delta.chaos) bits.push(`C ${delta.chaos > 0 ? '+' : ''}${delta.chaos}`);
       if (delta.level) bits.push(`等级 ${delta.level > 0 ? '+' : ''}${delta.level}`);
+      if (delta.divine) bits.push(`神圣 ${delta.divine > 0 ? '+' : ''}${delta.divine}D`);
+      if (delta.exalted) bits.push(`崇高 ${delta.exalted > 0 ? '+' : ''}${delta.exalted}`);
     }
     lines.push(
       `- ${row.snapshotId} ${row.time ?? ''} Lv${row.level ?? '?'} · 天赋 ${row.passiveNodes ?? '?'} · 宝石 ${row.gems}` +
@@ -443,8 +445,10 @@ export function poe2CharacterTimeline(cfg, { characterName, limit = 10 } = {}) {
     weaponSet2Nodes: row.weaponSet2Nodes == null ? null : Number(row.weaponSet2Nodes),
     gems: row.skillCount == null ? null : Number(row.skillCount),
     treeJewels: row.treeJewelCount == null ? null : Number(row.treeJewelCount),
-    // PoE2 WeGame API exposes no stash/currency; never fabricate or reuse PoE1 wealth.
-    divine: null,
+    // PoE2 has no stash API: these are WeGame season currency totals (per role),
+    // i.e. the closest equivalent to PoE1 liquid wealth. Absent on old snapshots.
+    divine: row.divine == null ? null : Number(row.divine),
+    exalted: row.exalted == null ? null : Number(row.exalted),
     chaos: null,
     metrics: null,
     gearKeys: row.equipmentKeys && typeof row.equipmentKeys === 'object' ? row.equipmentKeys : {}
@@ -463,7 +467,8 @@ export function poe2CharacterTimeline(cfg, { characterName, limit = 10 } = {}) {
       level: now.level != null && prev.level != null ? now.level - prev.level : null,
       nodes: now.passiveNodes != null && prev.passiveNodes != null ? now.passiveNodes - prev.passiveNodes : null,
       gems: now.gems != null && prev.gems != null ? now.gems - prev.gems : null,
-      divine: null,
+      divine: now.divine != null && prev.divine != null ? now.divine - prev.divine : null,
+      exalted: now.exalted != null && prev.exalted != null ? now.exalted - prev.exalted : null,
       chaos: null,
       gearSlots: changedSlots
     };

@@ -644,7 +644,7 @@ export function registerLocalTools(server) {
       title: 'Snapshot timeline with deltas (PoE1 / PoE2)',
       description:
         'Recent snapshots of one character (PoE1 warehouse SQL or PoE2 WeGame JSONL history), each with level, ' +
-        'passive/talent nodes, socketed gem/skill count, unbound Divine/Chaos (PoE1 only), plus a one-line delta ' +
+        'passive/talent nodes, socketed gem/skill count, unbound Divine/Chaos (PoE1) or WeGame season Divine/Exalted (PoE2), plus a one-line delta ' +
         'versus the previous snapshot.',
       inputSchema: inputSchema({
         game: gameSchema,
