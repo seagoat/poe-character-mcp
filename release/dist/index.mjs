@@ -52162,7 +52162,8 @@ function poe2ItemRow(item, withMods = true) {
     corrupted: Boolean(item.corrupted),
     links: item.links ?? 0,
     sockets: item.sockets ?? null,
-    stackSize: item.stackSize ?? 1
+    stackSize: item.stackSize ?? 1,
+    icon: item.icon ?? null
   };
   if (withMods) out.modsText = item.modsText || [];
   return out;
