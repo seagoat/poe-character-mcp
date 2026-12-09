@@ -100,6 +100,18 @@ function socketIndexFromId(socketId) {
   return match ? Number(match[1]) : null;
 }
 
+function extractGemQuality(properties) {
+  for (const prop of asArray(properties)) {
+    const name = String((prop && prop.name) || '');
+    if (!/quality/i.test(name)) continue;
+    const values = asArray(prop.values);
+    const text = values.length ? String(values[0][0] ?? '') : '';
+    const match = text.match(/(\d+)/);
+    if (match) return Number(match[1]);
+  }
+  return null;
+}
+
 function skillLevel(properties) {
   for (const property of asArray(properties)) {
     const name = property && property.name ? String(property.name) : '';
@@ -251,6 +263,21 @@ function skillSummary(source) {
       stats: asArray(page && page.stats).map((stat) => String(stat))
     }))
   }));
+  // Supports are socketed items on the skill entry; they belong to this main skill.
+  const supports = asArray(source.socketedItems)
+    .filter((item) => item && item.id && item.support === true)
+    .map((item) => ({
+      name: item.name || item.typeLine || '',
+      typeLine: item.typeLine || item.name || '',
+      icon:
+        (typeof item.icon === 'string' && item.icon) ||
+        (typeof item.gemSkill === 'string' && item.gemSkill) ||
+        null,
+      support: true,
+      level: skillLevel(item.properties),
+      quality: extractGemQuality(item.properties)
+    }));
+  const gemSockets = asArray(source.gemSockets).map((socket) => String(socket));
   return {
     // Some skills are granted by an equipped item instead of a socketed gem
     // and carry no item id in GetSkills; keep the skill but leave itemKey null.
@@ -264,9 +291,16 @@ function skillSummary(source) {
     baseType: source.baseType || '',
     support: source.support === true,
     level: skillLevel(source.properties),
-    gemSockets: asArray(source.gemSockets).map((socket) => String(socket)),
+    quality: extractGemQuality(source.properties),
+    gemSockets,
     gemTabs,
-    inventoryId: source.inventoryId ? String(source.inventoryId) : null
+    inventoryId: source.inventoryId ? String(source.inventoryId) : null,
+    groupId: source.id ? String(source.id) : null,
+    socketIndex: null,
+    colour: null,
+    groupColours: gemSockets,
+    linkSize: gemSockets.length || null,
+    supports
   };
 }
 

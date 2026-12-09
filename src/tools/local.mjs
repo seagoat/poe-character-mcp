@@ -321,7 +321,20 @@ export function registerLocalTools(server) {
           support: skill.support,
           level: skill.level,
           quality: skill.quality ?? null,
-          socketCount: Array.isArray(skill.gemSockets) ? skill.gemSockets.length : 0
+          socketCount: Array.isArray(skill.gemSockets) ? skill.gemSockets.length : 0,
+          groupId: skill.groupId ?? skill.itemKey ?? null,
+          socketIndex: skill.socketIndex ?? null,
+          colour: skill.colour ?? null,
+          groupColours: Array.isArray(skill.groupColours) ? skill.groupColours : skill.gemSockets ?? [],
+          linkSize: skill.linkSize ?? null,
+          supports: (skill.supports || []).map((support) => ({
+            name: support.name,
+            typeLine: support.typeLine,
+            icon: support.icon ?? null,
+            support: true,
+            level: support.level ?? null,
+            quality: support.quality ?? null
+          }))
         }));
         const talentResult = await resolvePoe2Talents(cfg, summary);
         return json({

@@ -233,8 +233,24 @@ export function getCharacter(cfg, { snapshot, includeItems = false, characterNam
   }
   for (const item of snap.items) {
     if (item.locationKind !== 'equipment') continue;
+    // Link groups: gems in the same link only affect each other, and the socket
+    // colour is what the group looks like in game. socketGroups comes from the
+    // pipeline normalizer: [{ group, colours: [...], size }].
+    const socketGroups = Array.isArray(item.socketGroups) ? item.socketGroups : [];
+    const groupRanges = [];
+    {
+      let cursor = 0;
+      socketGroups.forEach((group, index) => {
+        const colours = Array.isArray(group && group.colours) ? group.colours.map(String) : [];
+        const size = Number(group && group.size) || colours.length || 0;
+        groupRanges.push({ index, start: cursor, end: cursor + size, colours, size });
+        cursor += size;
+      });
+    }
     for (const gem of item.gems || []) {
       if (gem.level == null) continue; // socketed abyss jewels have no gem level
+      const socketIndex = Number.isFinite(Number(gem.socket)) ? Number(gem.socket) : null;
+      const range = socketIndex == null ? null : groupRanges.find((r) => socketIndex >= r.start && socketIndex < r.end) || null;
       const icon =
         (item.slot ? gemIcons.get(item.slot + ':' + gem.socket) : null) ||
         (item.slot && gem.typeLine ? gemIcons.get(item.slot + ':name:' + gem.typeLine) : null) ||
@@ -248,7 +264,13 @@ export function getCharacter(cfg, { snapshot, includeItems = false, characterNam
         support: gem.support,
         level: gem.level,
         quality: gem.quality,
-        corrupted: gem.corrupted
+        corrupted: gem.corrupted,
+        groupId: item.slot ? item.slot + ':' + (range ? range.index : 0) : String(item.itemKey) + ':0',
+        socketIndex,
+        colour: gem.colour ?? null,
+        groupColours: range ? range.colours : [],
+        linkSize: range ? range.size : null,
+        supports: []
       });
     }
   }

@@ -377,9 +377,42 @@ function enrichIconsFromRaw(dir, summary, items) {
       if (!item.icon && item.itemKey && equipIcons.has(String(item.itemKey))) item.icon = equipIcons.get(String(item.itemKey));
     }
   }
+  // Supports / socket grouping for skills: old summaries only carry name+level.
+  const skillRawById = new Map();
+  for (const row of rawSkills || []) if (row && row.id) skillRawById.set(String(row.id), row);
   if (Array.isArray(summary.skills)) {
     for (const skill of summary.skills) {
       if (!skill.icon && skill.itemKey && skillIcons.has(String(skill.itemKey))) skill.icon = skillIcons.get(String(skill.itemKey));
+      const rawSkill = skill.itemKey ? skillRawById.get(String(skill.itemKey)) : null;
+      if (!rawSkill) continue;
+      const gemSockets = Array.isArray(rawSkill.gemSockets) ? rawSkill.gemSockets.map(String) : [];
+      if (!Array.isArray(skill.groupColours) || skill.groupColours.length === 0) skill.groupColours = gemSockets;
+      if (skill.linkSize == null) skill.linkSize = gemSockets.length || null;
+      if (skill.groupId == null && skill.itemKey) skill.groupId = String(skill.itemKey);
+      if (!Array.isArray(skill.supports) || skill.supports.length === 0) {
+        const q = (item) => {
+          for (const prop of Array.isArray(item && item.properties) ? item.properties : []) {
+            if (!/quality/i.test(String(prop && prop.name))) continue;
+            const values = Array.isArray(prop.values) ? prop.values : [];
+            const text = values.length ? String(values[0][0] ?? '') : '';
+            const match = text.match(/(\d+)/);
+            if (match) return Number(match[1]);
+          }
+          return null;
+        };
+        skill.supports = (Array.isArray(rawSkill.socketedItems) ? rawSkill.socketedItems : [])
+          .filter((item) => item && item.id && item.support === true)
+          .map((item) => ({
+            name: item.name || item.typeLine || '',
+            typeLine: item.typeLine || item.name || '',
+            icon:
+              (typeof item.icon === 'string' && item.icon) ||
+              (typeof item.gemSkill === 'string' ? item.gemSkill : null),
+            support: true,
+            level: null,
+            quality: q(item)
+          }));
+      }
     }
   }
   if (Array.isArray(summary.jewels)) {

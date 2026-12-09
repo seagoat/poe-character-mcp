@@ -2266,8 +2266,21 @@ function getCharacter(cfg, { snapshot, includeItems = false, characterName } = {
   }
   for (const item of snap.items) {
     if (item.locationKind !== "equipment") continue;
+    const socketGroups = Array.isArray(item.socketGroups) ? item.socketGroups : [];
+    const groupRanges = [];
+    {
+      let cursor = 0;
+      socketGroups.forEach((group, index) => {
+        const colours = Array.isArray(group && group.colours) ? group.colours.map(String) : [];
+        const size = Number(group && group.size) || colours.length || 0;
+        groupRanges.push({ index, start: cursor, end: cursor + size, colours, size });
+        cursor += size;
+      });
+    }
     for (const gem of item.gems || []) {
       if (gem.level == null) continue;
+      const socketIndex = Number.isFinite(Number(gem.socket)) ? Number(gem.socket) : null;
+      const range = socketIndex == null ? null : groupRanges.find((r) => socketIndex >= r.start && socketIndex < r.end) || null;
       const icon = (item.slot ? gemIcons.get(item.slot + ":" + gem.socket) : null) || (item.slot && gem.typeLine ? gemIcons.get(item.slot + ":name:" + gem.typeLine) : null) || null;
       gems.push({
         slot: item.slot,
@@ -2278,7 +2291,13 @@ function getCharacter(cfg, { snapshot, includeItems = false, characterName } = {
         support: gem.support,
         level: gem.level,
         quality: gem.quality,
-        corrupted: gem.corrupted
+        corrupted: gem.corrupted,
+        groupId: item.slot ? item.slot + ":" + (range ? range.index : 0) : String(item.itemKey) + ":0",
+        socketIndex,
+        colour: gem.colour ?? null,
+        groupColours: range ? range.colours : [],
+        linkSize: range ? range.size : null,
+        supports: []
       });
     }
   }
@@ -3234,6 +3253,17 @@ function socketIndexFromId(socketId) {
   const match2 = /(\d+)\s*$/.exec(String(socketId || ""));
   return match2 ? Number(match2[1]) : null;
 }
+function extractGemQuality(properties) {
+  for (const prop of asArray(properties)) {
+    const name = String(prop && prop.name || "");
+    if (!/quality/i.test(name)) continue;
+    const values = asArray(prop.values);
+    const text = values.length ? String(values[0][0] ?? "") : "";
+    const match2 = text.match(/(\d+)/);
+    if (match2) return Number(match2[1]);
+  }
+  return null;
+}
 function skillLevel(properties) {
   for (const property of asArray(properties)) {
     const name = property && property.name ? String(property.name) : "";
@@ -3377,6 +3407,15 @@ function skillSummary(source) {
       stats: asArray(page && page.stats).map((stat) => String(stat))
     }))
   }));
+  const supports = asArray(source.socketedItems).filter((item) => item && item.id && item.support === true).map((item) => ({
+    name: item.name || item.typeLine || "",
+    typeLine: item.typeLine || item.name || "",
+    icon: typeof item.icon === "string" && item.icon || typeof item.gemSkill === "string" && item.gemSkill || null,
+    support: true,
+    level: skillLevel(item.properties),
+    quality: extractGemQuality(item.properties)
+  }));
+  const gemSockets = asArray(source.gemSockets).map((socket) => String(socket));
   return {
     // Some skills are granted by an equipped item instead of a socketed gem
     // and carry no item id in GetSkills; keep the skill but leave itemKey null.
@@ -3387,9 +3426,16 @@ function skillSummary(source) {
     baseType: source.baseType || "",
     support: source.support === true,
     level: skillLevel(source.properties),
-    gemSockets: asArray(source.gemSockets).map((socket) => String(socket)),
+    quality: extractGemQuality(source.properties),
+    gemSockets,
     gemTabs,
-    inventoryId: source.inventoryId ? String(source.inventoryId) : null
+    inventoryId: source.inventoryId ? String(source.inventoryId) : null,
+    groupId: source.id ? String(source.id) : null,
+    socketIndex: null,
+    colour: null,
+    groupColours: gemSockets,
+    linkSize: gemSockets.length || null,
+    supports
   };
 }
 function parseJewelSockets(rawJewels, warnings) {
@@ -3866,9 +3912,37 @@ function enrichIconsFromRaw(dir, summary, items) {
       if (!item.icon && item.itemKey && equipIcons.has(String(item.itemKey))) item.icon = equipIcons.get(String(item.itemKey));
     }
   }
+  const skillRawById = /* @__PURE__ */ new Map();
+  for (const row of rawSkills || []) if (row && row.id) skillRawById.set(String(row.id), row);
   if (Array.isArray(summary.skills)) {
     for (const skill of summary.skills) {
       if (!skill.icon && skill.itemKey && skillIcons.has(String(skill.itemKey))) skill.icon = skillIcons.get(String(skill.itemKey));
+      const rawSkill = skill.itemKey ? skillRawById.get(String(skill.itemKey)) : null;
+      if (!rawSkill) continue;
+      const gemSockets = Array.isArray(rawSkill.gemSockets) ? rawSkill.gemSockets.map(String) : [];
+      if (!Array.isArray(skill.groupColours) || skill.groupColours.length === 0) skill.groupColours = gemSockets;
+      if (skill.linkSize == null) skill.linkSize = gemSockets.length || null;
+      if (skill.groupId == null && skill.itemKey) skill.groupId = String(skill.itemKey);
+      if (!Array.isArray(skill.supports) || skill.supports.length === 0) {
+        const q = (item) => {
+          for (const prop of Array.isArray(item && item.properties) ? item.properties : []) {
+            if (!/quality/i.test(String(prop && prop.name))) continue;
+            const values = Array.isArray(prop.values) ? prop.values : [];
+            const text = values.length ? String(values[0][0] ?? "") : "";
+            const match2 = text.match(/(\d+)/);
+            if (match2) return Number(match2[1]);
+          }
+          return null;
+        };
+        skill.supports = (Array.isArray(rawSkill.socketedItems) ? rawSkill.socketedItems : []).filter((item) => item && item.id && item.support === true).map((item) => ({
+          name: item.name || item.typeLine || "",
+          typeLine: item.typeLine || item.name || "",
+          icon: typeof item.icon === "string" && item.icon || (typeof item.gemSkill === "string" ? item.gemSkill : null),
+          support: true,
+          level: null,
+          quality: q(item)
+        }));
+      }
     }
   }
   if (Array.isArray(summary.jewels)) {
@@ -52335,7 +52409,20 @@ function registerLocalTools(server) {
           support: skill.support,
           level: skill.level,
           quality: skill.quality ?? null,
-          socketCount: Array.isArray(skill.gemSockets) ? skill.gemSockets.length : 0
+          socketCount: Array.isArray(skill.gemSockets) ? skill.gemSockets.length : 0,
+          groupId: skill.groupId ?? skill.itemKey ?? null,
+          socketIndex: skill.socketIndex ?? null,
+          colour: skill.colour ?? null,
+          groupColours: Array.isArray(skill.groupColours) ? skill.groupColours : skill.gemSockets ?? [],
+          linkSize: skill.linkSize ?? null,
+          supports: (skill.supports || []).map((support) => ({
+            name: support.name,
+            typeLine: support.typeLine,
+            icon: support.icon ?? null,
+            support: true,
+            level: support.level ?? null,
+            quality: support.quality ?? null
+          }))
         }));
         const talentResult = await resolvePoe2Talents(cfg, summary);
         return json2({
