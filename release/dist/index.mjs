@@ -2249,15 +2249,32 @@ function getCharacter(cfg, { snapshot, includeItems = false, characterName } = {
     }
   }
   const gems = [];
+  const gemIcons = /* @__PURE__ */ new Map();
+  try {
+    const rawItems = readRawJson(cfg, snap.snapshotId, "items");
+    const rawItemList = Array.isArray(rawItems) ? rawItems : rawItems && Array.isArray(rawItems.items) ? rawItems.items : [];
+    for (const rawItem of rawItemList) {
+      for (const sock of rawItem.socketedItems || []) {
+        const icon = typeof sock.icon === "string" && sock.icon ? sock.icon : null;
+        if (!icon) continue;
+        const id = rawItem.inventoryId ? String(rawItem.inventoryId) : null;
+        if (id && sock.socket != null) gemIcons.set(id + ":" + sock.socket, icon);
+        if (id && sock.typeLine) gemIcons.set(id + ":name:" + sock.typeLine, icon);
+      }
+    }
+  } catch {
+  }
   for (const item of snap.items) {
     if (item.locationKind !== "equipment") continue;
     for (const gem of item.gems || []) {
       if (gem.level == null) continue;
+      const icon = (item.slot ? gemIcons.get(item.slot + ":" + gem.socket) : null) || (item.slot && gem.typeLine ? gemIcons.get(item.slot + ":name:" + gem.typeLine) : null) || null;
       gems.push({
         slot: item.slot,
         itemKey: item.itemKey,
         name: gem.name,
         typeLine: gem.typeLine,
+        icon,
         support: gem.support,
         level: gem.level,
         quality: gem.quality,
@@ -2338,6 +2355,7 @@ async function getPassives(cfg, { snapshot, resolveNames = true } = {}) {
   const masteryEffects = raw && raw.mastery_effects || summaryPassives.masteryEffects || {};
   const jewels = (raw && raw.items || []).map((jewel) => ({
     itemKey: jewel.id || null,
+    icon: typeof jewel.icon === "string" && jewel.icon ? jewel.icon : null,
     name: jewel.name || "",
     typeLine: jewel.typeLine || "",
     baseType: jewel.baseType || "",
@@ -3247,6 +3265,7 @@ function equipmentRow2(source) {
     sockets: null,
     socketCount: asArray(source.sockets).length,
     socketedCount: asArray(source.socketedItems).length,
+    icon: typeof source.icon === "string" && source.icon ? source.icon : null,
     // Skills granted by the item show up in socketedItems without an item id
     // (e.g. a weapon's inherent skill gem). They are not socketed items, so
     // they are kept here instead of being faked into the flat item list.
@@ -3261,6 +3280,7 @@ function isGrantedSkill(source) {
 }
 function grantedSkillRow(source) {
   return {
+    icon: typeof source.icon === "string" && source.icon ? source.icon : null,
     name: source.name || source.typeLine || "",
     typeLine: source.typeLine || "",
     baseType: source.baseType || "",
@@ -3315,6 +3335,7 @@ function treeJewelRow(entry) {
     parentItemKey: null,
     socketIndex: socketIndexFromId(socketId),
     rarity: itemRarity(jewel.rarity),
+    icon: typeof jewel.icon === "string" && jewel.icon ? jewel.icon : null,
     name: displayName2,
     typeLine: displayName2,
     baseType: jewel.name || "",
@@ -3338,6 +3359,7 @@ function jewelSummary(entry, item) {
     socketName: entry && entry.socket_name ? String(entry.socket_name) : null,
     socket_name: entry && entry.socket_name ? String(entry.socket_name) : null,
     jewel: raw,
+    icon: item.icon ?? (raw && typeof raw.icon === "string" ? raw.icon : null),
     itemKey: item.itemKey,
     name: item.name,
     typeLine: item.typeLine,
@@ -3359,6 +3381,7 @@ function skillSummary(source) {
     // Some skills are granted by an equipped item instead of a socketed gem
     // and carry no item id in GetSkills; keep the skill but leave itemKey null.
     itemKey: source.id ? String(source.id) : null,
+    icon: typeof source.icon === "string" && source.icon || typeof source.gemSkill === "string" && source.gemSkill || null,
     name: source.name || source.typeLine || "",
     typeLine: source.typeLine || "",
     baseType: source.baseType || "",
@@ -52243,8 +52266,10 @@ function registerLocalTools(server) {
           itemKey: skill.itemKey,
           name: skill.name,
           typeLine: skill.typeLine,
+          icon: skill.icon ?? null,
           support: skill.support,
           level: skill.level,
+          quality: skill.quality ?? null,
           socketCount: Array.isArray(skill.gemSockets) ? skill.gemSockets.length : 0
         }));
         const talentResult = await resolvePoe2Talents(cfg, summary);

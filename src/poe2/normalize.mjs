@@ -132,6 +132,7 @@ function equipmentRow(source) {
     sockets: null,
     socketCount: asArray(source.sockets).length,
     socketedCount: asArray(source.socketedItems).length,
+    icon: typeof source.icon === 'string' && source.icon ? source.icon : null,
     // Skills granted by the item show up in socketedItems without an item id
     // (e.g. a weapon's inherent skill gem). They are not socketed items, so
     // they are kept here instead of being faked into the flat item list.
@@ -148,6 +149,7 @@ function isGrantedSkill(source) {
 
 function grantedSkillRow(source) {
   return {
+    icon: typeof source.icon === 'string' && source.icon ? source.icon : null,
     name: source.name || source.typeLine || '',
     typeLine: source.typeLine || '',
     baseType: source.baseType || '',
@@ -205,6 +207,7 @@ function treeJewelRow(entry) {
     parentItemKey: null,
     socketIndex: socketIndexFromId(socketId),
     rarity: itemRarity(jewel.rarity),
+    icon: typeof jewel.icon === 'string' && jewel.icon ? jewel.icon : null,
     name: displayName,
     typeLine: displayName,
     baseType: jewel.name || '',
@@ -229,6 +232,7 @@ function jewelSummary(entry, item) {
     socketName: entry && entry.socket_name ? String(entry.socket_name) : null,
     socket_name: entry && entry.socket_name ? String(entry.socket_name) : null,
     jewel: raw,
+    icon: item.icon ?? (raw && typeof raw.icon === 'string' ? raw.icon : null),
     itemKey: item.itemKey,
     name: item.name,
     typeLine: item.typeLine,
@@ -251,6 +255,10 @@ function skillSummary(source) {
     // Some skills are granted by an equipped item instead of a socketed gem
     // and carry no item id in GetSkills; keep the skill but leave itemKey null.
     itemKey: source.id ? String(source.id) : null,
+    icon:
+      (typeof source.icon === 'string' && source.icon) ||
+      (typeof source.gemSkill === 'string' && source.gemSkill) ||
+      null,
     name: source.name || source.typeLine || '',
     typeLine: source.typeLine || '',
     baseType: source.baseType || '',

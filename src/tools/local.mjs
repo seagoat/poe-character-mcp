@@ -316,8 +316,10 @@ export function registerLocalTools(server) {
           itemKey: skill.itemKey,
           name: skill.name,
           typeLine: skill.typeLine,
+          icon: skill.icon ?? null,
           support: skill.support,
           level: skill.level,
+          quality: skill.quality ?? null,
           socketCount: Array.isArray(skill.gemSockets) ? skill.gemSockets.length : 0
         }));
         const talentResult = await resolvePoe2Talents(cfg, summary);

@@ -213,15 +213,38 @@ export function getCharacter(cfg, { snapshot, includeItems = false, characterNam
     }
   }
   const gems = [];
+  // PoE1's raw response keeps each socketed gem as a full item (with an icon URL),
+  // and the normalizer drops it. Join raw icons back by parent item + socket id.
+  const gemIcons = new Map();
+  try {
+    const rawItems = readRawJson(cfg, snap.snapshotId, 'items');
+    const rawItemList = Array.isArray(rawItems) ? rawItems : (rawItems && Array.isArray(rawItems.items) ? rawItems.items : []);
+    for (const rawItem of rawItemList) {
+      for (const sock of rawItem.socketedItems || []) {
+        const icon = typeof sock.icon === 'string' && sock.icon ? sock.icon : null;
+        if (!icon) continue;
+        const id = rawItem.inventoryId ? String(rawItem.inventoryId) : null;
+        if (id && sock.socket != null) gemIcons.set(id + ':' + sock.socket, icon);
+        if (id && sock.typeLine) gemIcons.set(id + ':name:' + sock.typeLine, icon);
+      }
+    }
+  } catch {
+    /* icons are optional */
+  }
   for (const item of snap.items) {
     if (item.locationKind !== 'equipment') continue;
     for (const gem of item.gems || []) {
       if (gem.level == null) continue; // socketed abyss jewels have no gem level
+      const icon =
+        (item.slot ? gemIcons.get(item.slot + ':' + gem.socket) : null) ||
+        (item.slot && gem.typeLine ? gemIcons.get(item.slot + ':name:' + gem.typeLine) : null) ||
+        null;
       gems.push({
         slot: item.slot,
         itemKey: item.itemKey,
         name: gem.name,
         typeLine: gem.typeLine,
+        icon,
         support: gem.support,
         level: gem.level,
         quality: gem.quality,
@@ -307,6 +330,7 @@ export async function getPassives(cfg, { snapshot, resolveNames = true } = {}) {
   const masteryEffects = (raw && raw.mastery_effects) || summaryPassives.masteryEffects || {};
   const jewels = ((raw && raw.items) || []).map((jewel) => ({
     itemKey: jewel.id || null,
+    icon: typeof jewel.icon === 'string' && jewel.icon ? jewel.icon : null,
     name: jewel.name || '',
     typeLine: jewel.typeLine || '',
     baseType: jewel.baseType || '',
