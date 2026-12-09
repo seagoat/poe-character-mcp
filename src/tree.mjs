@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const TREE_CACHE_FORMAT = 1;
+export const TREE_CACHE_FORMAT = 2;
 
 const SCRIPT_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const TREE_FILE_NAME = 'tree.lua';
@@ -593,6 +593,15 @@ function projectNode(id, raw) {
     orbit: numberOrNull(source.orbit),
     orbitIndex: numberOrNull(source.orbitIndex)
   };
+  // Adjacency is needed to draw the tree; the ids are quoted strings in tree.lua.
+  const links = new Set();
+  for (const key of ['in', 'out']) {
+    for (const value of stringArray(source[key])) {
+      const id = Number(value);
+      if (Number.isFinite(id)) links.add(id);
+    }
+  }
+  node.connections = [...links];
   if (typeof source.ascendancyName === 'string' && source.ascendancyName !== '') {
     node.ascendancyName = source.ascendancyName;
   }

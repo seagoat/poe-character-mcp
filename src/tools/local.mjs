@@ -13,6 +13,7 @@ import { listSnapshots, latestSnapshotId, latestByCharacter, readSummary, statOr
 import { queryWarehouse, warehouseSchema } from '../warehouse.mjs';
 import { buildStashMap } from '../location.mjs';
 import { getWealthSummary } from '../wealth.mjs';
+import { buildPassiveTreeMap } from '../passive-tree.mjs';
 import { json, safe } from './util.mjs';
 
 const snapshotSchema = z
@@ -574,6 +575,48 @@ export function registerLocalTools(server) {
         });
       }
       return json({ game: 'poe1', ...(await data.getPassives(cfg, args)) });
+    })
+  );
+
+  server.registerTool(
+    'passive_tree_map',
+    {
+      title: 'Passive tree geometry (node positions + adjacency)',
+      description:
+        'Local PoB passive-tree data as node positions and edges, plus the allocated node ids of the ' +
+        'snapshot. PoE1 uses TreeData/3_30, PoE2 uses TreeData/0_5. Lets a UI draw the tree and point at ' +
+        'the nodes a tree scan recommends (the scan itself only returns ids/names).',
+      inputSchema: inputSchema({
+        game: gameSchema,
+        snapshot: snapshotSchema,
+        characterName: z
+          .string()
+          .optional()
+          .describe('PoE2 character channel (see characters_list); default: latest snapshot')
+      })
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const game = args.game === 'poe2' ? 'poe2' : 'poe1';
+      let snapshotId = 'latest';
+      let allocated = [];
+      if (game === 'poe2') {
+        const snap = await loadPoe2Snapshot(cfg, args.snapshot, args.characterName);
+        snapshotId = snap.snapshotId;
+        const hashes = snap.summary && snap.summary.talents && Array.isArray(snap.summary.talents.hashes)
+          ? snap.summary.talents.hashes
+          : [];
+        allocated = hashes.map(Number).filter(Number.isFinite);
+      } else {
+        const snap = data.resolveSnapshot(cfg, args.snapshot, { locations: false });
+        snapshotId = snap.snapshotId;
+        const hashes = snap.summary && snap.summary.passives && Array.isArray(snap.summary.passives.hashes)
+          ? snap.summary.passives.hashes
+          : [];
+        allocated = hashes.map(Number).filter(Number.isFinite);
+      }
+      const map = buildPassiveTreeMap(cfg, game);
+      return json({ game, snapshotId, allocated, ...map });
     })
   );
 
