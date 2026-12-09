@@ -328,6 +328,75 @@ function findIndexEntry(cfg, snapshotId) {
   return readPoe2Index(cfg).snapshots.find((entry) => entry && String(entry.snapshotId) === String(snapshotId)) || null;
 }
 
+/**
+ * Snapshots captured before normalize.mjs learned about icons have no icon fields on
+ * disk. The raw payloads are still there, so backfill them on read instead of forcing
+ * a re-fetch of every historical snapshot.
+ */
+function enrichIconsFromRaw(dir, summary, items) {
+  const rawDir = path.join(dir, 'raw');
+  const readRaw = (name) => {
+    try {
+      return readJson(path.join(rawDir, name + '.json'));
+    } catch {
+      return null;
+    }
+  };
+  const equipments = readRaw('GetEquipments');
+  const rawEquip = equipments && Array.isArray(equipments.equipments) ? equipments.equipments : null;
+  const skills = readRaw('GetSkills');
+  const rawSkills = skills && Array.isArray(skills.skills) ? skills.skills : null;
+  const jewels = readRaw('GetJewels');
+  let rawJewels = null;
+  if (jewels) {
+    const data = typeof jewels.jewel_data === 'string' ? (() => {
+      try {
+        return JSON.parse(jewels.jewel_data);
+      } catch {
+        return null;
+      }
+    })() : jewels.jewel_data;
+    rawJewels = Array.isArray(data) ? data : null;
+  }
+  const iconOf = (row) => (row && typeof row.icon === 'string' && row.icon ? row.icon : null);
+  const equipIcons = new Map();
+  for (const row of rawEquip || []) if (row && row.id && iconOf(row)) equipIcons.set(String(row.id), iconOf(row));
+  const skillIcons = new Map();
+  for (const row of rawSkills || []) {
+    if (!row || !row.id) continue;
+    const icon = iconOf(row) || (typeof row.gemSkill === 'string' ? row.gemSkill : null);
+    if (icon) skillIcons.set(String(row.id), icon);
+  }
+  const jewelIcons = new Map();
+  for (const entry of rawJewels || []) {
+    const jewel = entry && entry.jewel;
+    if (jewel && jewel.id && iconOf(jewel)) jewelIcons.set(String(jewel.id), iconOf(jewel));
+  }
+  if (Array.isArray(summary.equipment)) {
+    for (const item of summary.equipment) {
+      if (!item.icon && item.itemKey && equipIcons.has(String(item.itemKey))) item.icon = equipIcons.get(String(item.itemKey));
+    }
+  }
+  if (Array.isArray(summary.skills)) {
+    for (const skill of summary.skills) {
+      if (!skill.icon && skill.itemKey && skillIcons.has(String(skill.itemKey))) skill.icon = skillIcons.get(String(skill.itemKey));
+    }
+  }
+  if (Array.isArray(summary.jewels)) {
+    for (const jewel of summary.jewels) {
+      if (!jewel.icon && jewel.itemKey && jewelIcons.has(String(jewel.itemKey))) jewel.icon = jewelIcons.get(String(jewel.itemKey));
+    }
+  }
+  if (Array.isArray(items)) {
+    for (const item of items) {
+      if (item.icon || !item.itemKey) continue;
+      const id = String(item.itemKey);
+      item.icon = equipIcons.get(id) || jewelIcons.get(id) || skillIcons.get(id) || null;
+    }
+  }
+  return summary;
+}
+
 export function readPoe2Snapshot(cfg, requested, { characterName } = {}) {
   const snapshotId = resolvePoe2SnapshotId(cfg, requested, { characterName });
   const dir = poe2SnapshotDir(cfg, snapshotId);
@@ -337,6 +406,7 @@ export function readPoe2Snapshot(cfg, requested, { characterName } = {}) {
   }
   const itemsFile = readJson(path.join(dir, 'normalized', 'items.json'));
   const items = itemsFile && Array.isArray(itemsFile.items) ? itemsFile.items : [];
+  enrichIconsFromRaw(dir, summary, items);
   return {
     snapshotId,
     dir,
