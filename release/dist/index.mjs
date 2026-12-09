@@ -1489,6 +1489,14 @@ function projectNode(id, raw) {
     orbit: numberOrNull(source.orbit),
     orbitIndex: numberOrNull(source.orbitIndex)
   };
+  const links = /* @__PURE__ */ new Set();
+  for (const key of ["in", "out"]) {
+    for (const value of stringArray(source[key])) {
+      const id2 = Number(value);
+      if (Number.isFinite(id2)) links.add(id2);
+    }
+  }
+  node3.connections = [...links];
   if (typeof source.ascendancyName === "string" && source.ascendancyName !== "") {
     node3.ascendancyName = source.ascendancyName;
   }
@@ -1699,7 +1707,7 @@ function treeStatus(cfg) {
 var TREE_CACHE_FORMAT, SCRIPT_ROOT, TREE_FILE_NAME, DEFAULT_TREE_DIR, WANTED_TOP_KEYS, NUMBER_RE, NAME_RE, HEX2_RE, HEX_CODE_RE, LuaTableParser;
 var init_tree = __esm({
   "src/tree.mjs"() {
-    TREE_CACHE_FORMAT = 1;
+    TREE_CACHE_FORMAT = 2;
     SCRIPT_ROOT = path5.dirname(path5.dirname(fileURLToPath2(import.meta.url)));
     TREE_FILE_NAME = "tree.lua";
     DEFAULT_TREE_DIR = "D:/PoeCharm/PathOfBuildingCommunity-Portable/TreeData/3_30";
@@ -4483,8 +4491,8 @@ __export(talent_exports, {
   treeSourcePath: () => treeSourcePath2,
   treeVersion: () => treeVersion2
 });
-import fs8 from "node:fs";
-import path9 from "node:path";
+import fs9 from "node:fs";
+import path10 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 function nowMs2() {
   return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now();
@@ -4512,19 +4520,19 @@ function poe2Section(cfg) {
   return {};
 }
 function resolveCacheDir2(cfg) {
-  const raw = cfg && cfg.cacheDir != null && String(cfg.cacheDir).trim() !== "" ? String(cfg.cacheDir).trim() : path9.join(SCRIPT_ROOT2, "cache");
-  return path9.isAbsolute(raw) ? raw : path9.resolve(SCRIPT_ROOT2, raw);
+  const raw = cfg && cfg.cacheDir != null && String(cfg.cacheDir).trim() !== "" ? String(cfg.cacheDir).trim() : path10.join(SCRIPT_ROOT2, "cache");
+  return path10.isAbsolute(raw) ? raw : path10.resolve(SCRIPT_ROOT2, raw);
 }
 function resolveTreeDir2(cfg) {
   const section = poe2Section(cfg);
   let dir = section.treeDataDir != null ? String(section.treeDataDir).trim() : "";
   dir = dir.replace(/[\\/]+$/, "");
   if (!dir) dir = DEFAULT_TREE_DIR2;
-  if (/\.json$/i.test(dir)) dir = path9.dirname(dir);
-  return path9.resolve(dir);
+  if (/\.json$/i.test(dir)) dir = path10.dirname(dir);
+  return path10.resolve(dir);
 }
 function treeVersion2(cfg) {
-  const base = path9.basename(resolveTreeDir2(cfg));
+  const base = path10.basename(resolveTreeDir2(cfg));
   const match2 = /^(\d+_\d+)/.exec(base);
   if (match2) return match2[1];
   const section = poe2Section(cfg);
@@ -4532,10 +4540,10 @@ function treeVersion2(cfg) {
   return explicit || DEFAULT_VERSION;
 }
 function treeSourcePath2(cfg) {
-  return path9.join(resolveTreeDir2(cfg), TREE_FILE_NAME2);
+  return path10.join(resolveTreeDir2(cfg), TREE_FILE_NAME2);
 }
 function treeCachePath2(cfg) {
-  return path9.join(resolveCacheDir2(cfg), CACHE_PREFIX + treeVersion2(cfg) + ".json");
+  return path10.join(resolveCacheDir2(cfg), CACHE_PREFIX + treeVersion2(cfg) + ".json");
 }
 function projectOptions(rawOptions) {
   if (!Array.isArray(rawOptions)) return null;
@@ -4662,7 +4670,7 @@ function buildTree2(parsed, version3, source) {
 function readCache(cachePath, source, version3, stat) {
   let data;
   try {
-    data = JSON.parse(fs8.readFileSync(cachePath, "utf8"));
+    data = JSON.parse(fs9.readFileSync(cachePath, "utf8"));
   } catch {
     return null;
   }
@@ -4675,10 +4683,10 @@ function readCache(cachePath, source, version3, stat) {
   return data;
 }
 function writeCacheFile2(cachePath, payload) {
-  fs8.mkdirSync(path9.dirname(cachePath), { recursive: true });
+  fs9.mkdirSync(path10.dirname(cachePath), { recursive: true });
   const tmpPath = cachePath + ".tmp-" + process.pid;
-  fs8.writeFileSync(tmpPath, JSON.stringify(payload), "utf8");
-  fs8.renameSync(tmpPath, cachePath);
+  fs9.writeFileSync(tmpPath, JSON.stringify(payload), "utf8");
+  fs9.renameSync(tmpPath, cachePath);
 }
 function loadTree2(cfg, options = {}) {
   const started = nowMs2();
@@ -4687,7 +4695,7 @@ function loadTree2(cfg, options = {}) {
   const cachePath = treeCachePath2(cfg);
   let stat;
   try {
-    stat = fs8.statSync(source);
+    stat = fs9.statSync(source);
   } catch (error63) {
     throw new Error(
       "PoE2 tree data not found: " + source + " (check config.poe2.treeDataDir, expected .../PathOfBuilding-PoE2/src/TreeData/" + version3 + "/tree.json)"
@@ -4719,7 +4727,7 @@ function loadTree2(cfg, options = {}) {
       };
     }
   }
-  const text = fs8.readFileSync(source, "utf8");
+  const text = fs9.readFileSync(source, "utf8");
   const parsed = JSON.parse(text);
   const tree = buildTree2(parsed, version3, source);
   const parsedAt = (/* @__PURE__ */ new Date()).toISOString();
@@ -5121,7 +5129,7 @@ var TREE_CACHE_FORMAT2, SCRIPT_ROOT2, TREE_FILE_NAME2, DEFAULT_TREE_DIR2, DEFAUL
 var init_talent = __esm({
   "src/poe2/talent.mjs"() {
     TREE_CACHE_FORMAT2 = 1;
-    SCRIPT_ROOT2 = path9.dirname(path9.dirname(path9.dirname(fileURLToPath3(import.meta.url))));
+    SCRIPT_ROOT2 = path10.dirname(path10.dirname(path10.dirname(fileURLToPath3(import.meta.url))));
     TREE_FILE_NAME2 = "tree.json";
     DEFAULT_TREE_DIR2 = "E:/worksrc/PathOfBuildingCommunity/PathOfBuilding-PoE2/src/TreeData/0_5";
     DEFAULT_VERSION = "0_5";
@@ -5705,28 +5713,28 @@ __export(translate_exports, {
   translateTexts: () => translateTexts,
   translationCsvDir: () => translationCsvDir
 });
-import fs9 from "node:fs";
-import path10 from "node:path";
+import fs10 from "node:fs";
+import path11 from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 function nowMs3() {
   return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now();
 }
 function resolveCacheDir3(cfg) {
-  const raw = cfg && cfg.cacheDir != null && String(cfg.cacheDir).trim() !== "" ? String(cfg.cacheDir).trim() : path10.join(SCRIPT_ROOT3, "cache");
-  return path10.isAbsolute(raw) ? raw : path10.resolve(SCRIPT_ROOT3, raw);
+  const raw = cfg && cfg.cacheDir != null && String(cfg.cacheDir).trim() !== "" ? String(cfg.cacheDir).trim() : path11.join(SCRIPT_ROOT3, "cache");
+  return path11.isAbsolute(raw) ? raw : path11.resolve(SCRIPT_ROOT3, raw);
 }
 function translateCachePath(cfg) {
-  return path10.join(resolveCacheDir3(cfg), CACHE_FILE_NAME);
+  return path11.join(resolveCacheDir3(cfg), CACHE_FILE_NAME);
 }
 function pipelineTranslateCacheDir(cfg) {
   const root = cfg && cfg.pipelineRoot != null ? String(cfg.pipelineRoot) : "";
-  if (!root) return path10.join(SCRIPT_ROOT3, "..");
-  return path10.join(path10.resolve(root), "data", "translate", "cache");
+  if (!root) return path11.join(SCRIPT_ROOT3, "..");
+  return path11.join(path11.resolve(root), "data", "translate", "cache");
 }
 function translationCsvDir(cfg) {
   const dir = cfg && cfg.translationCsvDir != null ? String(cfg.translationCsvDir) : "";
-  return dir ? path10.resolve(dir) : "";
+  return dir ? path11.resolve(dir) : "";
 }
 function normalizeCn(text) {
   if (text == null) return "";
@@ -5739,7 +5747,7 @@ function normalizeCn(text) {
 }
 function readTextFile(file2) {
   try {
-    return fs9.readFileSync(file2, "utf8");
+    return fs10.readFileSync(file2, "utf8");
   } catch {
     return null;
   }
@@ -5837,14 +5845,14 @@ function listSourceFiles(cfg) {
   const cacheDir = pipelineTranslateCacheDir(cfg);
   const csvDir = translationCsvDir(cfg);
   const files = [];
-  files.push({ type: "pipeline-cache-readme", file: path10.join(cacheDir, PIPELINE_CACHE_META) });
+  files.push({ type: "pipeline-cache-readme", file: path11.join(cacheDir, PIPELINE_CACHE_META) });
   for (const name of PIPELINE_CACHE_FILES) {
-    files.push({ type: "pipeline-cache", file: path10.join(cacheDir, name) });
+    files.push({ type: "pipeline-cache", file: path11.join(cacheDir, name) });
   }
   if (csvDir) {
-    for (const name of BASE_CSV_FILES) files.push({ type: "csv-base", file: path10.join(csvDir, name) });
-    files.push({ type: "csv-unique", file: path10.join(csvDir, UNIQUE_CSV_FILE) });
-    for (const name of GEM_CSV_FILES) files.push({ type: "csv-gem", file: path10.join(csvDir, name) });
+    for (const name of BASE_CSV_FILES) files.push({ type: "csv-base", file: path11.join(csvDir, name) });
+    files.push({ type: "csv-unique", file: path11.join(csvDir, UNIQUE_CSV_FILE) });
+    for (const name of GEM_CSV_FILES) files.push({ type: "csv-gem", file: path11.join(csvDir, name) });
   }
   return files;
 }
@@ -5854,7 +5862,7 @@ function fingerprintSources(files) {
   for (const entry of files) {
     let stat = null;
     try {
-      stat = fs9.statSync(entry.file);
+      stat = fs10.statSync(entry.file);
     } catch {
       stat = null;
     }
@@ -5873,9 +5881,9 @@ function buildMaps(files) {
   const unique = /* @__PURE__ */ new Map();
   const gem = /* @__PURE__ */ new Map();
   const stats = { base: 0, unique: 0, gem: 0 };
-  const cacheDir = path10.dirname(files.find((entry) => entry.type === "pipeline-cache").file);
+  const cacheDir = path11.dirname(files.find((entry) => entry.type === "pipeline-cache").file);
   for (const name of PIPELINE_CACHE_FILES) {
-    const file2 = path10.join(cacheDir, name);
+    const file2 = path11.join(cacheDir, name);
     const text = readTextFile(file2);
     if (text == null) continue;
     const pairs = parseTextMap(text);
@@ -5927,7 +5935,7 @@ function mapsFromJson(data) {
 function readCache2(cachePath, fingerprint) {
   let data;
   try {
-    data = JSON.parse(fs9.readFileSync(cachePath, "utf8"));
+    data = JSON.parse(fs10.readFileSync(cachePath, "utf8"));
   } catch {
     return null;
   }
@@ -5937,10 +5945,10 @@ function readCache2(cachePath, fingerprint) {
   return data;
 }
 function writeCache(cachePath, payload) {
-  fs9.mkdirSync(path10.dirname(cachePath), { recursive: true });
+  fs10.mkdirSync(path11.dirname(cachePath), { recursive: true });
   const tmpPath = cachePath + ".tmp-" + process.pid;
-  fs9.writeFileSync(tmpPath, JSON.stringify(payload), "utf8");
-  fs9.renameSync(tmpPath, cachePath);
+  fs10.writeFileSync(tmpPath, JSON.stringify(payload), "utf8");
+  fs10.renameSync(tmpPath, cachePath);
 }
 function emptyMaps() {
   return {
@@ -6114,7 +6122,7 @@ var TRANSLATE_CACHE_FORMAT, SCRIPT_ROOT3, CACHE_FILE_NAME, SUPPORT_SUFFIX, AWAKE
 var init_translate = __esm({
   "src/translate.mjs"() {
     TRANSLATE_CACHE_FORMAT = 1;
-    SCRIPT_ROOT3 = path10.dirname(path10.dirname(fileURLToPath4(import.meta.url)));
+    SCRIPT_ROOT3 = path11.dirname(path11.dirname(fileURLToPath4(import.meta.url)));
     CACHE_FILE_NAME = "translate-names.json";
     SUPPORT_SUFFIX = "(\u8F85)";
     AWAKENED_SUFFIX = "(\u5F3A\u8F85)";
@@ -6139,15 +6147,15 @@ __export(history_ingest_exports, {
   ingestCharacterHistory: () => ingestCharacterHistory,
   runDbImport: () => runDbImport
 });
-import fs12 from "node:fs";
-import path13 from "node:path";
+import fs13 from "node:fs";
+import path14 from "node:path";
 import { spawn as spawn2 } from "node:child_process";
 function historyWarehouseDir(cfg) {
-  return path13.join(dataDir(cfg), "warehouse");
+  return path14.join(dataDir(cfg), "warehouse");
 }
 function pythonExe(cfg) {
   try {
-    const raw = JSON.parse(fs12.readFileSync(path13.join(cfg.pipelineRoot, "config.json"), "utf8"));
+    const raw = JSON.parse(fs13.readFileSync(path14.join(cfg.pipelineRoot, "config.json"), "utf8"));
     const exe = raw && raw.warehouse && raw.warehouse.pythonExe;
     return typeof exe === "string" && exe.trim() ? exe.trim() : "python";
   } catch {
@@ -6155,10 +6163,10 @@ function pythonExe(cfg) {
   }
 }
 function readStreamIds(dir, table) {
-  const file2 = path13.join(dir, STREAMS[table]);
+  const file2 = path14.join(dir, STREAMS[table]);
   const ids = /* @__PURE__ */ new Set();
-  if (!fs12.existsSync(file2)) return ids;
-  for (const line of fs12.readFileSync(file2, "utf8").split("\n")) {
+  if (!fs13.existsSync(file2)) return ids;
+  for (const line of fs13.readFileSync(file2, "utf8").split("\n")) {
     if (!line.trim()) continue;
     try {
       const row = JSON.parse(line);
@@ -6170,9 +6178,9 @@ function readStreamIds(dir, table) {
 }
 function appendRows(dir, table, rows) {
   if (rows.length === 0) return 0;
-  const file2 = path13.join(dir, STREAMS[table]);
+  const file2 = path14.join(dir, STREAMS[table]);
   const body = rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
-  fs12.appendFileSync(file2, body, "utf8");
+  fs13.appendFileSync(file2, body, "utf8");
   return rows.length;
 }
 function skillRows({ snapshotId, time: time5, characterName, items }) {
@@ -6257,8 +6265,8 @@ function wealthRows({ cfg, snapshotId, time: time5, characterName }) {
   return { rows, skipped: null };
 }
 function runDbImport(cfg) {
-  const script = path13.join(cfg.pipelineRoot, "tools", "warehouse_db.py");
-  if (!fs12.existsSync(script)) {
+  const script = path14.join(cfg.pipelineRoot, "tools", "warehouse_db.py");
+  if (!fs13.existsSync(script)) {
     return Promise.resolve({ ok: false, error: "warehouse_db.py not found: " + script });
   }
   return new Promise((resolve) => {
@@ -6300,7 +6308,7 @@ function runDbImport(cfg) {
 }
 async function ingestCharacterHistory(cfg, options = {}) {
   const dir = historyWarehouseDir(cfg);
-  fs12.mkdirSync(dir, { recursive: true });
+  fs13.mkdirSync(dir, { recursive: true });
   const doneSkills = readStreamIds(dir, "skills");
   const donePassives = readStreamIds(dir, "passives");
   const doneWealth = readStreamIds(dir, "wealth");
@@ -6408,20 +6416,20 @@ __export(supplement_exports, {
   supplementHistoryFile: () => supplementHistoryFile,
   supplementsDir: () => supplementsDir
 });
-import fs13 from "node:fs";
-import path14 from "node:path";
+import fs14 from "node:fs";
+import path15 from "node:path";
 import crypto2 from "node:crypto";
 function slug(text) {
   return String(text).replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 80);
 }
 function supplementsDir(cfg, game = "poe1") {
-  return path14.join(cfg.cacheDir, "supplements", game);
+  return path15.join(cfg.cacheDir, "supplements", game);
 }
 function supplementFile(cfg, game, characterName) {
-  return path14.join(supplementsDir(cfg, game), slug(characterName) + ".json");
+  return path15.join(supplementsDir(cfg, game), slug(characterName) + ".json");
 }
 function supplementHistoryFile(cfg) {
-  return path14.join(dataDir(cfg), "history", "supplement.jsonl");
+  return path15.join(dataDir(cfg), "history", "supplement.jsonl");
 }
 function supplementHash(supplement) {
   const { updatedAt, ...rest } = supplement || {};
@@ -6429,9 +6437,9 @@ function supplementHash(supplement) {
 }
 function readRevisionRows(cfg) {
   const file2 = supplementHistoryFile(cfg);
-  if (!fs13.existsSync(file2)) return [];
+  if (!fs14.existsSync(file2)) return [];
   const rows = [];
-  for (const line of fs13.readFileSync(file2, "utf8").split("\n")) {
+  for (const line of fs14.readFileSync(file2, "utf8").split("\n")) {
     if (!line.trim()) continue;
     try {
       const row = JSON.parse(line);
@@ -6448,9 +6456,9 @@ function appendSupplementRevision(cfg, supplement) {
     const last = rows.length > 0 ? rows[rows.length - 1] : null;
     if (last && last.hash === hash2) return { hash: hash2, appended: false, revisions: rows.length };
     const file2 = supplementHistoryFile(cfg);
-    fs13.mkdirSync(path14.dirname(file2), { recursive: true });
+    fs14.mkdirSync(path15.dirname(file2), { recursive: true });
     const payload = { ...supplement, hash: hash2 };
-    fs13.appendFileSync(file2, JSON.stringify(payload) + "\n", "utf8");
+    fs14.appendFileSync(file2, JSON.stringify(payload) + "\n", "utf8");
     return { hash: hash2, appended: true, revisions: rows.length + 1 };
   } catch (error63) {
     return { hash: hash2, appended: false, error: error63.message };
@@ -6470,15 +6478,15 @@ function archiveSupplementForSnapshot(cfg, snapshotId, { game = "poe1" } = {}) {
     const characterName = summary && summary.character ? summary.character.name : null;
     if (!characterName) return { ok: false, error: "character name unknown for " + snapshotId };
     const file2 = supplementFile(cfg, game, characterName);
-    if (!fs13.existsSync(file2)) return { ok: true, written: false, reason: "no supplement stored" };
+    if (!fs14.existsSync(file2)) return { ok: true, written: false, reason: "no supplement stored" };
     const rawDir = snapshotRawDir(cfg, snapshotId);
-    if (!fs13.existsSync(rawDir)) {
+    if (!fs14.existsSync(rawDir)) {
       return { ok: false, error: "raw dir missing (snapshot compressed?)" };
     }
-    const supplement = JSON.parse(fs13.readFileSync(file2, "utf8"));
+    const supplement = JSON.parse(fs14.readFileSync(file2, "utf8"));
     const hash2 = supplementHash(supplement);
-    const target = path14.join(rawDir, "supplement.json");
-    fs13.writeFileSync(target, JSON.stringify({ ...supplement, hash: hash2 }, null, 2) + "\n", "utf8");
+    const target = path15.join(rawDir, "supplement.json");
+    fs14.writeFileSync(target, JSON.stringify({ ...supplement, hash: hash2 }, null, 2) + "\n", "utf8");
     return { ok: true, written: true, path: target, hash: hash2 };
   } catch (error63) {
     return { ok: false, error: error63.message };
@@ -6545,7 +6553,7 @@ function loadSupplement(cfg, { game = "poe1", characterName }) {
   if (!characterName) throw new Error("characterName is required");
   const file2 = supplementFile(cfg, game, characterName);
   try {
-    const raw = JSON.parse(fs13.readFileSync(file2, "utf8"));
+    const raw = JSON.parse(fs14.readFileSync(file2, "utf8"));
     return {
       ...emptySupplement(game, characterName),
       ...raw,
@@ -6573,8 +6581,8 @@ function saveSupplement(cfg, { game = "poe1", characterName, entities, customMod
     configInputs: configInputs === void 0 ? existing.configInputs : normalizeConfigInputs(configInputs),
     extraTreeNodes: extraTreeNodes === void 0 ? existing.extraTreeNodes : normalizeExtraTreeNodes(extraTreeNodes)
   };
-  fs13.mkdirSync(supplementsDir(cfg, game), { recursive: true });
-  fs13.writeFileSync(supplementFile(cfg, game, characterName), JSON.stringify(next, null, 2) + "\n");
+  fs14.mkdirSync(supplementsDir(cfg, game), { recursive: true });
+  fs14.writeFileSync(supplementFile(cfg, game, characterName), JSON.stringify(next, null, 2) + "\n");
   appendSupplementRevision(cfg, next);
   return next;
 }
@@ -6793,10 +6801,10 @@ function mergeIntoPobFile(cfg, { filePath, snapshot, game = "poe1", characterNam
   if (!supplement.updatedAt) {
     return { found: false, characterName, reason: "no supplement saved for this character" };
   }
-  const xml = fs13.readFileSync(filePath, "utf8");
+  const xml = fs14.readFileSync(filePath, "utf8");
   const { xml: merged, applied, skipped } = applySupplementToXml(xml, supplement);
   const changed = merged !== xml;
-  if (changed) fs13.writeFileSync(filePath, merged);
+  if (changed) fs14.writeFileSync(filePath, merged);
   const entities = supplement.entities || {};
   const storedOnly = {
     grafts: (entities.grafts || []).length,
@@ -6824,8 +6832,8 @@ var init_supplement = __esm({
 });
 
 // src/poe2/translate.mjs
-import fs14 from "node:fs";
-import path15 from "node:path";
+import fs15 from "node:fs";
+import path16 from "node:path";
 function normalizeKey(text) {
   if (text == null) return "";
   let s = String(text);
@@ -6877,8 +6885,8 @@ function splitCsvLine2(line) {
   return [en, cn];
 }
 function loadCsvCnToEn(filePath, targetMap) {
-  if (!fs14.existsSync(filePath)) return 0;
-  let text = fs14.readFileSync(filePath, "utf8");
+  if (!fs15.existsSync(filePath)) return 0;
+  let text = fs15.readFileSync(filePath, "utf8");
   if (text.charCodeAt(0) === 65279) text = text.slice(1);
   let added = 0;
   for (const rawLine of text.split(/\r?\n/)) {
@@ -6897,9 +6905,9 @@ function loadCsvCnToEn(filePath, targetMap) {
 function loadPob2GemsLua(pob2Root) {
   const byName = /* @__PURE__ */ new Map();
   const byNameLower = /* @__PURE__ */ new Map();
-  const gemsPath = path15.join(pob2Root, "src", "Data", "Gems.lua");
-  if (!fs14.existsSync(gemsPath)) return { byName, byNameLower };
-  const text = fs14.readFileSync(gemsPath, "utf8");
+  const gemsPath = path16.join(pob2Root, "src", "Data", "Gems.lua");
+  if (!fs15.existsSync(gemsPath)) return { byName, byNameLower };
+  const text = fs15.readFileSync(gemsPath, "utf8");
   const entryRe = /\["([^"]+)"\]\s*=\s*\{([\s\S]*?)^\t\},/gm;
   let m;
   while ((m = entryRe.exec(text)) !== null) {
@@ -6921,11 +6929,11 @@ function loadPob2GemsLua(pob2Root) {
 }
 function loadPob2UniqueBases(pob2Root) {
   const uniqueToBase = /* @__PURE__ */ new Map();
-  const uniquesDir = path15.join(pob2Root, "src", "Data", "Uniques");
-  if (!fs14.existsSync(uniquesDir)) return uniqueToBase;
-  for (const file2 of fs14.readdirSync(uniquesDir)) {
+  const uniquesDir = path16.join(pob2Root, "src", "Data", "Uniques");
+  if (!fs15.existsSync(uniquesDir)) return uniqueToBase;
+  for (const file2 of fs15.readdirSync(uniquesDir)) {
     if (!file2.endsWith(".lua")) continue;
-    const txt = fs14.readFileSync(path15.join(uniquesDir, file2), "utf8");
+    const txt = fs15.readFileSync(path16.join(uniquesDir, file2), "utf8");
     const blockRe = /\[\[([\s\S]*?)\]\]/g;
     let m;
     while ((m = blockRe.exec(txt)) !== null) {
@@ -7002,14 +7010,14 @@ function applyEnTemplate(enTemplate, captures) {
   return result;
 }
 function resolvePoe2TranslateDir(cfg) {
-  return path15.join(poe2Root(cfg), "data", "translate");
+  return path16.join(poe2Root(cfg), "data", "translate");
 }
 function resolvePob2Root(cfg) {
   const fromCfg = cfg?.poe2?.pob2Root || process.env.POB2_ROOT || process.env.POB2_DIR;
-  if (fromCfg && fs14.existsSync(fromCfg)) return path15.resolve(fromCfg);
+  if (fromCfg && fs15.existsSync(fromCfg)) return path16.resolve(fromCfg);
   if (cfg?.poe2?.treeDataDir) {
-    const guess = path15.resolve(cfg.poe2.treeDataDir, "..", "..", "..");
-    if (fs14.existsSync(path15.join(guess, "src", "Data", "Gems.lua"))) return guess;
+    const guess = path16.resolve(cfg.poe2.treeDataDir, "..", "..", "..");
+    if (fs15.existsSync(path16.join(guess, "src", "Data", "Gems.lua"))) return guess;
   }
   return DEFAULT_POB2_ROOT;
 }
@@ -7020,19 +7028,19 @@ function loadPoe2Translator(cfg, { forceReload = false } = {}) {
   if (!forceReload && cachedBundle && cachedBundle.cacheKey === cacheKey2) {
     return cachedBundle;
   }
-  const csvDir = path15.join(translateDir, "zh-rCN");
-  const cnCatalogDir = process.env.POE2_TRADE_CATALOG_DIR || (fs14.existsSync(DEFAULT_CN_CATALOG_DIR) ? DEFAULT_CN_CATALOG_DIR : translateDir);
+  const csvDir = path16.join(translateDir, "zh-rCN");
+  const cnCatalogDir = process.env.POE2_TRADE_CATALOG_DIR || (fs15.existsSync(DEFAULT_CN_CATALOG_DIR) ? DEFAULT_CN_CATALOG_DIR : translateDir);
   const bases = /* @__PURE__ */ new Map();
   const uniques = /* @__PURE__ */ new Map();
   const gems = /* @__PURE__ */ new Map();
   const runes = /* @__PURE__ */ new Map();
   const notables = /* @__PURE__ */ new Map();
-  for (const file2 of BASE_CSV_FILES2) loadCsvCnToEn(path15.join(csvDir, file2), bases);
-  for (const file2 of UNIQUE_CSV_FILES) loadCsvCnToEn(path15.join(csvDir, file2), uniques);
-  for (const file2 of GEM_CSV_FILES2) loadCsvCnToEn(path15.join(csvDir, file2), gems);
-  loadCsvCnToEn(path15.join(csvDir, "tree_dn.csv"), notables);
-  loadCsvCnToEn(path15.join(csvDir, "passiveTree.csv"), notables);
-  loadCsvCnToEn(path15.join(csvDir, "Unsorted.csv"), runes);
+  for (const file2 of BASE_CSV_FILES2) loadCsvCnToEn(path16.join(csvDir, file2), bases);
+  for (const file2 of UNIQUE_CSV_FILES) loadCsvCnToEn(path16.join(csvDir, file2), uniques);
+  for (const file2 of GEM_CSV_FILES2) loadCsvCnToEn(path16.join(csvDir, file2), gems);
+  loadCsvCnToEn(path16.join(csvDir, "tree_dn.csv"), notables);
+  loadCsvCnToEn(path16.join(csvDir, "passiveTree.csv"), notables);
+  loadCsvCnToEn(path16.join(csvDir, "Unsorted.csv"), runes);
   const shortJewels = [
     ["\u84DD\u7389", "Sapphire"],
     ["\u7FE1\u7FE0", "Emerald"],
@@ -7047,12 +7055,12 @@ function loadPoe2Translator(cfg, { forceReload = false } = {}) {
   for (const [cn, en] of shortJewels) {
     if (!bases.has(cn)) bases.set(cn, en);
   }
-  const enStaticPath = path15.join(translateDir, "en-static.json");
-  const cnStaticPath = path15.join(cnCatalogDir, "static.json");
-  if (fs14.existsSync(enStaticPath) && fs14.existsSync(cnStaticPath)) {
+  const enStaticPath = path16.join(translateDir, "en-static.json");
+  const cnStaticPath = path16.join(cnCatalogDir, "static.json");
+  if (fs15.existsSync(enStaticPath) && fs15.existsSync(cnStaticPath)) {
     try {
-      const enStatic = JSON.parse(fs14.readFileSync(enStaticPath, "utf8"));
-      const cnStaticRaw = JSON.parse(fs14.readFileSync(cnStaticPath, "utf8"));
+      const enStatic = JSON.parse(fs15.readFileSync(enStaticPath, "utf8"));
+      const cnStaticRaw = JSON.parse(fs15.readFileSync(cnStaticPath, "utf8"));
       const enGroups = enStatic.result || enStatic.data?.result || [];
       const cnGroups = cnStaticRaw.data?.result || cnStaticRaw.result || [];
       const enById = /* @__PURE__ */ new Map();
@@ -7073,12 +7081,12 @@ function loadPoe2Translator(cfg, { forceReload = false } = {}) {
     } catch {
     }
   }
-  const enItemsPath = path15.join(translateDir, "en-items.json");
-  const cnItemsPath = path15.join(cnCatalogDir, "items.json");
-  if (fs14.existsSync(enItemsPath) && fs14.existsSync(cnItemsPath)) {
+  const enItemsPath = path16.join(translateDir, "en-items.json");
+  const cnItemsPath = path16.join(cnCatalogDir, "items.json");
+  if (fs15.existsSync(enItemsPath) && fs15.existsSync(cnItemsPath)) {
     try {
-      const enItems = JSON.parse(fs14.readFileSync(enItemsPath, "utf8"));
-      const cnItemsRaw = JSON.parse(fs14.readFileSync(cnItemsPath, "utf8"));
+      const enItems = JSON.parse(fs15.readFileSync(enItemsPath, "utf8"));
+      const cnItemsRaw = JSON.parse(fs15.readFileSync(cnItemsPath, "utf8"));
       const enGroups = enItems.result || enItems.data?.result || [];
       const cnGroups = cnItemsRaw.data?.result || cnItemsRaw.result || [];
       for (const cg of cnGroups) {
@@ -7113,12 +7121,12 @@ function loadPoe2Translator(cfg, { forceReload = false } = {}) {
   const modBuckets = /* @__PURE__ */ new Map();
   const exactMods = /* @__PURE__ */ new Map();
   let statTemplatesCount = 0;
-  const enStatsPath = path15.join(translateDir, "en-stats.json");
-  const cnStatsPath = path15.join(cnCatalogDir, "stats.json");
-  if (fs14.existsSync(enStatsPath) && fs14.existsSync(cnStatsPath)) {
+  const enStatsPath = path16.join(translateDir, "en-stats.json");
+  const cnStatsPath = path16.join(cnCatalogDir, "stats.json");
+  if (fs15.existsSync(enStatsPath) && fs15.existsSync(cnStatsPath)) {
     try {
-      const enStats = JSON.parse(fs14.readFileSync(enStatsPath, "utf8"));
-      const cnStatsRaw = JSON.parse(fs14.readFileSync(cnStatsPath, "utf8"));
+      const enStats = JSON.parse(fs15.readFileSync(enStatsPath, "utf8"));
+      const cnStatsRaw = JSON.parse(fs15.readFileSync(cnStatsPath, "utf8"));
       const enGroups = enStats.result || enStats.data?.result || [];
       const cnGroups = cnStatsRaw.data?.result || cnStatsRaw.result || [];
       const enById = /* @__PURE__ */ new Map();
@@ -7465,8 +7473,8 @@ var pob_export_exports = {};
 __export(pob_export_exports, {
   exportPoe2ToPobXml: () => exportPoe2ToPobXml
 });
-import fs15 from "node:fs";
-import path16 from "node:path";
+import fs16 from "node:fs";
+import path17 from "node:path";
 function xmlAttr(val) {
   return String(val ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -7478,7 +7486,7 @@ function safeFileName(name) {
 }
 function readJson3(file2) {
   try {
-    return JSON.parse(fs15.readFileSync(file2, "utf8"));
+    return JSON.parse(fs16.readFileSync(file2, "utf8"));
   } catch {
     return null;
   }
@@ -7885,14 +7893,14 @@ function buildSkillsXml(rawSkills, profile, translator, stats, keyDataSkills = [
 function exportPoe2ToPobXml(cfg, { snapshot, characterName, mainSkill } = {}) {
   const snapshotId = resolvePoe2SnapshotId(cfg, snapshot || "latest", { characterName });
   const rawDir = poe2RawDir(cfg, snapshotId);
-  const roleInfo = readJson3(path16.join(rawDir, "GetRoleInfo.json")) || {};
+  const roleInfo = readJson3(path17.join(rawDir, "GetRoleInfo.json")) || {};
   const role = roleInfo.role || {};
-  const equipmentsRaw = readJson3(path16.join(rawDir, "GetEquipments.json")) || {};
-  const skillsRaw = readJson3(path16.join(rawDir, "GetSkills.json")) || {};
-  const jewelsRaw = readJson3(path16.join(rawDir, "GetJewels.json")) || {};
-  const talentRaw = readJson3(path16.join(rawDir, "GetTalentTree.json")) || {};
-  const profileRaw = readJson3(path16.join(rawDir, "GetRoleProfile.json")) || {};
-  const keyDataRaw = readJson3(path16.join(rawDir, "GetRoleKeyData.json")) || {};
+  const equipmentsRaw = readJson3(path17.join(rawDir, "GetEquipments.json")) || {};
+  const skillsRaw = readJson3(path17.join(rawDir, "GetSkills.json")) || {};
+  const jewelsRaw = readJson3(path17.join(rawDir, "GetJewels.json")) || {};
+  const talentRaw = readJson3(path17.join(rawDir, "GetTalentTree.json")) || {};
+  const profileRaw = readJson3(path17.join(rawDir, "GetRoleProfile.json")) || {};
+  const keyDataRaw = readJson3(path17.join(rawDir, "GetRoleKeyData.json")) || {};
   const charName = role.name || characterName || "PoE2Character";
   const charLevel = Number(role.level) || 1;
   const tree = loadTree2(cfg);
@@ -8045,14 +8053,14 @@ ${xmlText(itemText)}
   ];
   const xmlContent = xmlParts.join("\n");
   const fileName = `${safeFileName(charName)}.xml`;
-  const snapPobDir = path16.join(poe2SnapshotDir(cfg, snapshotId), "pob");
-  const snapXmlPath = path16.join(snapPobDir, fileName);
-  const latestPobDir = path16.join(poe2DataDir(cfg), "pob");
-  const latestXmlPath = path16.join(latestPobDir, fileName);
-  fs15.mkdirSync(snapPobDir, { recursive: true });
-  fs15.writeFileSync(snapXmlPath, xmlContent, "utf8");
-  fs15.mkdirSync(latestPobDir, { recursive: true });
-  fs15.writeFileSync(latestXmlPath, xmlContent, "utf8");
+  const snapPobDir = path17.join(poe2SnapshotDir(cfg, snapshotId), "pob");
+  const snapXmlPath = path17.join(snapPobDir, fileName);
+  const latestPobDir = path17.join(poe2DataDir(cfg), "pob");
+  const latestXmlPath = path17.join(latestPobDir, fileName);
+  fs16.mkdirSync(snapPobDir, { recursive: true });
+  fs16.writeFileSync(snapXmlPath, xmlContent, "utf8");
+  fs16.mkdirSync(latestPobDir, { recursive: true });
+  fs16.writeFileSync(latestXmlPath, xmlContent, "utf8");
   const translatedPct = stats.modsTotal > 0 ? Math.round(stats.modsTranslated / stats.modsTotal * 1e3) / 10 : 100;
   return {
     ok: true,
@@ -8109,11 +8117,11 @@ __export(server_exports, {
   reportsServerUrl: () => reportsServerUrl,
   stopReportsServer: () => stopReportsServer
 });
-import fs16 from "node:fs";
+import fs17 from "node:fs";
 import http from "node:http";
-import path17 from "node:path";
+import path18 from "node:path";
 function reportsDir(cfg = loadConfig()) {
-  return path17.join(cfg.pipelineRoot, "reports");
+  return path18.join(cfg.pipelineRoot, "reports");
 }
 function reportsServerUrl() {
   if (!state.server || !state.port) return null;
@@ -8140,7 +8148,7 @@ function createHandler(root) {
     if (pathname === "/" || pathname === "") {
       const candidates = ["latest-stash.html", "latest.html"];
       for (const name of candidates) {
-        if (fs16.existsSync(path17.join(root, name))) {
+        if (fs17.existsSync(path18.join(root, name))) {
           res.writeHead(302, { location: "/" + name, "cache-control": "no-store" });
           res.end();
           return;
@@ -8150,14 +8158,14 @@ function createHandler(root) {
       return;
     }
     const relative = pathname.replace(/^\/+/, "");
-    const file2 = path17.resolve(root, relative);
-    if (file2 !== root && !file2.startsWith(root + path17.sep)) {
+    const file2 = path18.resolve(root, relative);
+    if (file2 !== root && !file2.startsWith(root + path18.sep)) {
       send(res, 403, "forbidden");
       return;
     }
     let stat;
     try {
-      stat = fs16.statSync(file2);
+      stat = fs17.statSync(file2);
     } catch {
       send(res, 404, "not found: " + relative);
       return;
@@ -8166,7 +8174,7 @@ function createHandler(root) {
       send(res, 404, "not found: " + relative);
       return;
     }
-    const ext = path17.extname(file2).toLowerCase();
+    const ext = path18.extname(file2).toLowerCase();
     res.writeHead(200, {
       "content-type": MIME[ext] || "application/octet-stream",
       "content-length": stat.size,
@@ -8176,7 +8184,7 @@ function createHandler(root) {
       res.end();
       return;
     }
-    fs16.createReadStream(file2).pipe(res);
+    fs17.createReadStream(file2).pipe(res);
   };
 }
 function listen(server, port) {
@@ -8195,8 +8203,8 @@ function listen(server, port) {
   });
 }
 async function ensureReportsServer(cfg = loadConfig(), { port } = {}) {
-  const root = path17.resolve(reportsDir(cfg));
-  fs16.mkdirSync(root, { recursive: true });
+  const root = path18.resolve(reportsDir(cfg));
+  fs17.mkdirSync(root, { recursive: true });
   if (state.server && state.port && state.root === root) {
     return { url: reportsServerUrl(), port: state.port, root, reused: true };
   }
@@ -8276,8 +8284,8 @@ var stash_view_exports = {};
 __export(stash_view_exports, {
   renderStashHtml: () => renderStashHtml
 });
-import fs17 from "node:fs";
-import path18 from "node:path";
+import fs18 from "node:fs";
+import path19 from "node:path";
 function esc3(value) {
   return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
@@ -8577,16 +8585,16 @@ main{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;padding:14p
 </script>
 </body>
 </html>`;
-  const reportsDir2 = path18.join(cfg.pipelineRoot, "reports");
-  fs17.mkdirSync(reportsDir2, { recursive: true });
+  const reportsDir2 = path19.join(cfg.pipelineRoot, "reports");
+  fs18.mkdirSync(reportsDir2, { recursive: true });
   const fileName = "stash-view-" + snapshotId + ".html";
-  const filePath = path18.join(reportsDir2, fileName);
+  const filePath = path19.join(reportsDir2, fileName);
   const tmpPath = filePath + ".tmp";
-  fs17.writeFileSync(tmpPath, html, "utf8");
-  fs17.renameSync(tmpPath, filePath);
-  const latestPath = path18.join(reportsDir2, "latest-stash.html");
+  fs18.writeFileSync(tmpPath, html, "utf8");
+  fs18.renameSync(tmpPath, filePath);
+  const latestPath = path19.join(reportsDir2, "latest-stash.html");
   try {
-    fs17.copyFileSync(filePath, latestPath);
+    fs18.copyFileSync(filePath, latestPath);
   } catch {
   }
   const stat = statOrNull(filePath);
@@ -8622,7 +8630,7 @@ var init_stash_view = __esm({
 });
 
 // src/poe2/view.mjs
-import fs18 from "node:fs";
+import fs19 from "node:fs";
 function errorMessage2(error63) {
   return error63 && error63.message ? String(error63.message) : String(error63);
 }
@@ -8644,7 +8652,7 @@ function numberOrNull3(value) {
 }
 function readJsonIfPresent2(file2) {
   try {
-    return JSON.parse(fs18.readFileSync(file2, "utf8"));
+    return JSON.parse(fs19.readFileSync(file2, "utf8"));
   } catch {
     return null;
   }
@@ -8801,11 +8809,11 @@ function mapSkills(summarySkills, enrichment) {
 }
 function loadTreeGeometry(cfg) {
   const source = treeSourcePath2(cfg);
-  const stat = fs18.statSync(source);
+  const stat = fs19.statSync(source);
   if (geometryCache && geometryCache.source === source && geometryCache.size === stat.size && Math.abs(geometryCache.mtimeMs - stat.mtimeMs) < 0.5) {
     return geometryCache;
   }
-  const parsed = JSON.parse(fs18.readFileSync(source, "utf8"));
+  const parsed = JSON.parse(fs19.readFileSync(source, "utf8"));
   const rawGroups = Array.isArray(parsed.groups) ? parsed.groups : [];
   const groups = rawGroups.map((group) => ({
     x: Number(group && group.x) || 0,
@@ -9376,8 +9384,8 @@ __export(character_view_exports, {
   rarityClass: () => rarityClass,
   renderPoe2Html: () => renderPoe2Html
 });
-import fs19 from "node:fs";
-import path19 from "node:path";
+import fs20 from "node:fs";
+import path20 from "node:path";
 function esc5(value) {
   return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
@@ -9961,16 +9969,16 @@ ${profileHtml}
 </script>
 </body>
 </html>`;
-  const reportsDir2 = path19.join(cfg.pipelineRoot, "reports");
-  fs19.mkdirSync(reportsDir2, { recursive: true });
+  const reportsDir2 = path20.join(cfg.pipelineRoot, "reports");
+  fs20.mkdirSync(reportsDir2, { recursive: true });
   const fileName = "character-view-" + snapshotId + ".html";
-  const filePath = path19.join(reportsDir2, fileName);
+  const filePath = path20.join(reportsDir2, fileName);
   const tmpPath = filePath + ".tmp";
-  fs19.writeFileSync(tmpPath, html, "utf8");
-  fs19.renameSync(tmpPath, filePath);
-  const latestPath = path19.join(reportsDir2, "latest-character.html");
+  fs20.writeFileSync(tmpPath, html, "utf8");
+  fs20.renameSync(tmpPath, filePath);
+  const latestPath = path20.join(reportsDir2, "latest-character.html");
   try {
-    fs19.copyFileSync(filePath, latestPath);
+    fs20.copyFileSync(filePath, latestPath);
   } catch {
   }
   const stat = statOrNull(filePath);
@@ -10031,8 +10039,8 @@ var init_character_view = __esm({
 });
 
 // src/index.mjs
-import fs21 from "node:fs";
-import path21 from "node:path";
+import fs22 from "node:fs";
+import path22 from "node:path";
 
 // node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
 var __create = Object.create;
@@ -10328,10 +10336,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path22) {
-  if (!path22)
+function getElementAtPath(obj, path23) {
+  if (!path23)
     return obj;
-  return path22.reduce((acc, key) => acc?.[key], obj);
+  return path23.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -10671,11 +10679,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path22, issues) {
+function prefixIssues(path23, issues) {
   return issues.map((iss) => {
     var _a5;
     (_a5 = iss).path ?? (_a5.path = []);
-    iss.path.unshift(path22);
+    iss.path.unshift(path23);
     return iss;
   });
 }
@@ -11136,16 +11144,16 @@ function flattenError(error63, mapper = (issue3) => issue3.message) {
 }
 function formatError(error63, mapper = (issue3) => issue3.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error64, path22 = []) => {
+  const processError = (error64, path23 = []) => {
     for (const issue3 of error64.issues) {
       if (issue3.code === "invalid_union" && issue3.errors.length) {
-        issue3.errors.map((issues) => processError({ issues }, [...path22, ...issue3.path]));
+        issue3.errors.map((issues) => processError({ issues }, [...path23, ...issue3.path]));
       } else if (issue3.code === "invalid_key") {
-        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path23, ...issue3.path]);
       } else if (issue3.code === "invalid_element") {
-        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path23, ...issue3.path]);
       } else {
-        const fullpath = [...path22, ...issue3.path];
+        const fullpath = [...path23, ...issue3.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue3));
         } else {
@@ -20509,9 +20517,9 @@ var rev2026Codec = {
     });
     const parsed = buildSchemas2026().RequestMetaEnvelopeSchema.safeParse(meta4);
     if (!parsed.success) for (const issue3 of parsed.error.issues) {
-      const path22 = issue3.path.map(String);
-      const key = path22.length > 0 ? path22.join(".") : "_meta";
-      if (path22.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
+      const path23 = issue3.path.map(String);
+      const key = path23.length > 0 ? path23.join(".") : "_meta";
+      if (path23.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
       issues.push({
         key,
         problem: issue3.message
@@ -20838,17 +20846,17 @@ function scanXMcpHeaderDeclarations(inputSchema2) {
   const declarations = [];
   const seenLower = /* @__PURE__ */ new Map();
   let numberFault;
-  const visit2 = (node3, path22, reachable) => {
+  const visit2 = (node3, path23, reachable) => {
     if (node3 === null || typeof node3 !== "object") return void 0;
     const schema = node3;
     if (X_MCP_HEADER_KEY in schema) {
-      if (!reachable || path22.length === 0) return `${pathName(path22)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
+      if (!reachable || path23.length === 0) return `${pathName(path23)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
       const raw = schema[X_MCP_HEADER_KEY];
-      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path22)}: x-mcp-header MUST be a non-empty string`;
-      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path22)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
+      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path23)}: x-mcp-header MUST be a non-empty string`;
+      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path23)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
       const type = typeof schema.type === "string" ? schema.type : void 0;
       if (type === void 0 || !PERMITTED_X_MCP_HEADER_TYPES.has(type)) {
-        const fault$1 = `${pathName(path22)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
+        const fault$1 = `${pathName(path23)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
         if (type !== "number") return fault$1;
         numberFault ??= fault$1;
       }
@@ -20857,14 +20865,14 @@ function scanXMcpHeaderDeclarations(inputSchema2) {
       if (prior !== void 0) return `x-mcp-header '${raw}' is not case-insensitively unique (also declared as '${prior}')`;
       seenLower.set(lower3, raw);
       declarations.push({
-        path: path22,
+        path: path23,
         headerName: raw,
         type
       });
     }
     const properties = schema.properties;
     if (properties !== null && typeof properties === "object") for (const [key, child] of Object.entries(properties)) {
-      const fault$1 = visit2(child, [...path22, key], reachable);
+      const fault$1 = visit2(child, [...path23, key], reachable);
       if (fault$1 !== void 0) return fault$1;
     }
     for (const k of NON_REACHABLE_SUBSCHEMA_KEYWORDS) {
@@ -20872,7 +20880,7 @@ function scanXMcpHeaderDeclarations(inputSchema2) {
       if (sub === void 0) continue;
       const branches = Array.isArray(sub) ? sub : sub !== null && typeof sub === "object" && OBJECT_VALUED_SUBSCHEMA_KEYWORDS.has(k) ? Object.values(sub) : [sub];
       for (const branch of branches) {
-        const fault$1 = visit2(branch, [...path22, `<${k}>`], false);
+        const fault$1 = visit2(branch, [...path23, `<${k}>`], false);
         if (fault$1 !== void 0) return fault$1;
       }
     }
@@ -20917,8 +20925,8 @@ var OBJECT_VALUED_SUBSCHEMA_KEYWORDS = /* @__PURE__ */ new Set([
   "$defs",
   "definitions"
 ]);
-function pathName(path22) {
-  return path22.length === 0 ? "<root>" : path22.join(".");
+function pathName(path23) {
+  return path23.length === 0 ? "<root>" : path23.join(".");
 }
 var HEADER_MISMATCH_ERROR_CODE = -32020;
 var INBOUND_VALIDATION_LADDER = [
@@ -21210,7 +21218,7 @@ var PROPERTY_KEYS_BY_TYPE = {
   array: shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
 };
 var SUPPORTED_STRING_FORMATS = new Set(StringSchemaSchema.shape.format.unwrap().options);
-function walkProperty(node3, path22, vendor, unsupported) {
+function walkProperty(node3, path23, vendor, unsupported) {
   if (!isJsonObject(node3)) return node3;
   const allowedKeys = typeof node3.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE, node3.type) ? PROPERTY_KEYS_BY_TYPE[node3.type] : void 0;
   if (allowedKeys === void 0) return node3;
@@ -21218,8 +21226,8 @@ function walkProperty(node3, path22, vendor, unsupported) {
   for (const [key, value] of Object.entries(node3)) if (allowedKeys.has(key) || isAnnotationOnlyJsonSchemaKeyword(key)) pruned[key] = value;
   else if (key === "pattern" && node3.type === "string" && typeof node3.format === "string") {
     if (!SUPPORTED_STRING_FORMATS.has(node3.format)) pruned[key] = value;
-    else if (typeof value !== "string" || !isLibraryFormatPattern(node3.format, value, vendor)) unsupported.push(`${path22}.${key}`);
-  } else unsupported.push(`${path22}.${key}`);
+    else if (typeof value !== "string" || !isLibraryFormatPattern(node3.format, value, vendor)) unsupported.push(`${path23}.${key}`);
+  } else unsupported.push(`${path23}.${key}`);
   return pruned;
 }
 function walkRequestedSchema(converted, vendor) {
@@ -21236,11 +21244,11 @@ function describeUnsupportedProperties(pruned, fallback) {
   const offenders = Object.entries(pruned.properties).filter(([, node3]) => !parseSchema(PrimitiveSchemaDefinitionSchema, node3).success).map(([name]) => `properties.${name}`);
   return offenders.length > 0 ? offenders.join(", ") : fallback;
 }
-function findDroppedConstraintPaths(original, parsed, path22 = "") {
-  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path22}[${index}]`));
+function findDroppedConstraintPaths(original, parsed, path23 = "") {
+  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path23}[${index}]`));
   if (!isJsonObject(original) || !isJsonObject(parsed)) return [];
   return Object.entries(original).flatMap(([key, value]) => {
-    const childPath = path22 ? `${path22}.${key}` : key;
+    const childPath = path23 ? `${path23}.${key}` : key;
     if (!Object.prototype.hasOwnProperty.call(parsed, key)) return isAnnotationOnlyJsonSchemaKeyword(key) ? [] : [childPath];
     return findDroppedConstraintPaths(value, parsed[key], childPath);
   });
@@ -25381,8 +25389,8 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     for (let i = 0; i < str.length; i++) if (str[i] === token) ind++;
     return ind;
   }
-  function removeDotSegments(path22) {
-    let input2 = path22;
+  function removeDotSegments(path23) {
+    let input2 = path23;
     const output2 = [];
     let nextSlash = -1;
     let len = 0;
@@ -25720,8 +25728,8 @@ var require_schemes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     }
     if (wsComponent.resourceName) {
       const queryIndex = wsComponent.resourceName.indexOf("?");
-      const path22 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-      wsComponent.path = path22 && path22 !== "/" ? path22 : void 0;
+      const path23 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+      wsComponent.path = path23 && path23 !== "/" ? path23 : void 0;
       wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
       wsComponent.resourceName = void 0;
     }
@@ -29824,11 +29832,11 @@ var require_dist = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     if (!f) throw new Error(`Unknown format "${name}"`);
     return f;
   };
-  function addFormats2(ajv, list, fs22, exportName) {
+  function addFormats2(ajv, list, fs23, exportName) {
     var _a5;
     var _b;
     (_a5 = (_b = ajv.opts.code).formats) !== null && _a5 !== void 0 || (_b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`);
-    for (const f of list) ajv.addFormat(f, fs22[f]);
+    for (const f of list) ajv.addFormat(f, fs23[f]);
   }
   module.exports = exports = formatsPlugin;
   Object.defineProperty(exports, "__esModule", { value: true });
@@ -32266,8 +32274,8 @@ function toError(value) {
 init_config();
 
 // src/tools/local.mjs
-import fs10 from "node:fs";
-import path11 from "node:path";
+import fs11 from "node:fs";
+import path12 from "node:path";
 
 // node_modules/zod/v4/classic/external.js
 var external_exports = {};
@@ -33086,10 +33094,10 @@ function mergeDefs2(...defs) {
 function cloneDef2(schema) {
   return mergeDefs2(schema._zod.def);
 }
-function getElementAtPath2(obj, path22) {
-  if (!path22)
+function getElementAtPath2(obj, path23) {
+  if (!path23)
     return obj;
-  return path22.reduce((acc, key) => acc?.[key], obj);
+  return path23.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject2(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -33429,11 +33437,11 @@ function explicitlyAborted2(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues2(path22, issues) {
+function prefixIssues2(path23, issues) {
   return issues.map((iss) => {
     var _a5;
     (_a5 = iss).path ?? (_a5.path = []);
-    iss.path.unshift(path22);
+    iss.path.unshift(path23);
     return iss;
   });
 }
@@ -33895,16 +33903,16 @@ function flattenError2(error63, mapper = (issue3) => issue3.message) {
 }
 function formatError2(error63, mapper = (issue3) => issue3.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error64, path22 = []) => {
+  const processError = (error64, path23 = []) => {
     for (const issue3 of error64.issues) {
       if (issue3.code === "invalid_union" && issue3.errors.length) {
-        issue3.errors.map((issues) => processError({ issues }, [...path22, ...issue3.path]));
+        issue3.errors.map((issues) => processError({ issues }, [...path23, ...issue3.path]));
       } else if (issue3.code === "invalid_key") {
-        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path23, ...issue3.path]);
       } else if (issue3.code === "invalid_element") {
-        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path23, ...issue3.path]);
       } else {
-        const fullpath = [...path22, ...issue3.path];
+        const fullpath = [...path23, ...issue3.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue3));
         } else {
@@ -33943,17 +33951,17 @@ function formatError2(error63, mapper = (issue3) => issue3.message) {
 }
 function treeifyError2(error63, mapper = (issue3) => issue3.message) {
   const result = { errors: [] };
-  const processError = (error64, path22 = []) => {
+  const processError = (error64, path23 = []) => {
     var _a5;
     for (const issue3 of error64.issues) {
       if (issue3.code === "invalid_union" && issue3.errors.length) {
-        issue3.errors.map((issues) => processError({ issues }, [...path22, ...issue3.path]));
+        issue3.errors.map((issues) => processError({ issues }, [...path23, ...issue3.path]));
       } else if (issue3.code === "invalid_key") {
-        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path23, ...issue3.path]);
       } else if (issue3.code === "invalid_element") {
-        processError({ issues: issue3.issues }, [...path22, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path23, ...issue3.path]);
       } else {
-        const fullpath = [...path22, ...issue3.path];
+        const fullpath = [...path23, ...issue3.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue3));
           continue;
@@ -33992,8 +34000,8 @@ function treeifyError2(error63, mapper = (issue3) => issue3.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path22 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path22) {
+  const path23 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path23) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -51131,13 +51139,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path22 = ref.slice(1).split("/").filter(Boolean);
-  if (path22.length === 0) {
+  const path23 = ref.slice(1).split("/").filter(Boolean);
+  if (path23.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path22[0] === defsKey) {
-    const key = path22[1] === void 0 ? void 0 : decodeJSONPointerSegment(path22[1]);
+  if (path23[0] === defsKey) {
+    const key = path23[1] === void 0 ? void 0 : decodeJSONPointerSegment(path23[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -52126,6 +52134,224 @@ init_warehouse();
 init_location();
 init_wealth();
 
+// src/passive-tree.mjs
+init_tree();
+import fs8 from "node:fs";
+import path9 from "node:path";
+var PASSIVE_TREE_MAP_FORMAT = 1;
+var POE2_ORBIT_RADII = [0, 82, 162, 335, 493, 662, 846, 251, 1080, 1322];
+var mapCache = /* @__PURE__ */ new Map();
+var cachedTreeVersion = /* @__PURE__ */ new Map();
+function anglesFor(count) {
+  let degrees;
+  if (count === 16) {
+    degrees = [0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330];
+  } else if (count === 40) {
+    degrees = [
+      0,
+      10,
+      20,
+      30,
+      40,
+      45,
+      50,
+      60,
+      70,
+      80,
+      90,
+      100,
+      110,
+      120,
+      130,
+      135,
+      140,
+      150,
+      160,
+      170,
+      180,
+      190,
+      200,
+      210,
+      220,
+      225,
+      230,
+      240,
+      250,
+      260,
+      270,
+      280,
+      290,
+      300,
+      310,
+      315,
+      320,
+      330,
+      340,
+      350
+    ];
+  } else {
+    degrees = [];
+    for (let i = 0; i <= count; i++) degrees.push(360 * i / count);
+  }
+  return degrees.map((value) => value * Math.PI / 180);
+}
+function anglesByOrbit(skillsPerOrbit) {
+  const angles = [];
+  for (const count of skillsPerOrbit) angles.push(anglesFor(count || 1));
+  return angles;
+}
+function positionFor(group, orbit, orbitIndex, angles, radii) {
+  const angleTable = angles[orbit];
+  const angle = angleTable ? angleTable[orbitIndex] ?? 0 : 0;
+  const radius = radii[orbit] ?? 0;
+  return { x: group.x + Math.sin(angle) * radius, y: group.y - Math.cos(angle) * radius };
+}
+function readNumberArrayFromLua(text, key) {
+  const match2 = text.match(new RegExp('\\["' + key + '"\\]\\s*=\\s*\\{([^}]*)\\}'));
+  if (!match2) return null;
+  const values = match2[1].split(",").map((chunk) => Number(chunk.trim().replace(/"/g, ""))).filter((value) => Number.isFinite(value));
+  return values.length ? values : null;
+}
+function finishMap(game, version3, nodes, edges, bounds) {
+  return {
+    format: PASSIVE_TREE_MAP_FORMAT,
+    game,
+    treeVersion: version3,
+    nodes,
+    edges,
+    bounds
+  };
+}
+function computeBounds(nodes) {
+  if (!nodes.length) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const node3 of nodes) {
+    if (node3.x < minX) minX = node3.x;
+    if (node3.x > maxX) maxX = node3.x;
+    if (node3.y < minY) minY = node3.y;
+    if (node3.y > maxY) maxY = node3.y;
+  }
+  return { minX, minY, maxX, maxY };
+}
+function buildPoe1(cfg) {
+  const payload = loadTree(cfg);
+  const version3 = payload.version || treeVersion(cfg);
+  const source = treeSourcePath(cfg);
+  let text = "";
+  try {
+    text = fs8.readFileSync(source, "utf8");
+  } catch {
+    text = "";
+  }
+  const skillsPerOrbit = readNumberArrayFromLua(text, "skillsPerOrbit") || [1, 6, 16, 16, 40, 72, 72];
+  const orbitRadii = readNumberArrayFromLua(text, "orbitRadii") || [0, 82, 162, 335, 493, 662, 846];
+  const angles = anglesByOrbit(skillsPerOrbit);
+  const nodes = [];
+  const positionById = /* @__PURE__ */ new Map();
+  for (const node3 of payload.nodes.values()) {
+    const group = payload.groups.get(node3.group) ?? payload.groups.get(String(node3.group));
+    if (!group || node3.orbit == null || node3.orbitIndex == null) continue;
+    if (typeof group.x !== "number" || typeof group.y !== "number") continue;
+    const position = positionFor(group, node3.orbit, node3.orbitIndex, angles, orbitRadii);
+    const kind = node3.isKeystone ? "keystone" : node3.isNotable ? "notable" : node3.isJewelSocket ? "jewel" : node3.isMastery ? "mastery" : "normal";
+    nodes.push({
+      id: node3.id,
+      x: Math.round(position.x * 10) / 10,
+      y: Math.round(position.y * 10) / 10,
+      name: node3.name || "",
+      kind,
+      ascendancy: node3.ascendancyName || null
+    });
+    positionById.set(node3.id, true);
+  }
+  const edgeSet = /* @__PURE__ */ new Set();
+  const edges = [];
+  for (const node3 of payload.nodes.values()) {
+    if (!positionById.has(node3.id)) continue;
+    for (const other of node3.connections || []) {
+      if (!positionById.has(other) || other === node3.id) continue;
+      const key = node3.id < other ? node3.id + ":" + other : other + ":" + node3.id;
+      if (edgeSet.has(key)) continue;
+      edgeSet.add(key);
+      edges.push([Math.min(node3.id, other), Math.max(node3.id, other)]);
+    }
+  }
+  return finishMap("poe1", version3, nodes, edges, computeBounds(nodes));
+}
+function buildPoe2(cfg) {
+  const dir = cfg && cfg.poe2 && cfg.poe2.treeDataDir ? String(cfg.poe2.treeDataDir) : "";
+  const file2 = dir ? path9.join(dir, "tree.json") : "";
+  const data = file2 && fs8.existsSync(file2) ? JSON.parse(fs8.readFileSync(file2, "utf8")) : null;
+  if (!data) throw new Error("PoE2 tree.json not found (configure poe2.treeDataDir)");
+  const version3 = path9.basename(dir);
+  const groups = data.groups || {};
+  const groupFor = (nodeGroup) => groups[String(Number(nodeGroup) - 1)] || null;
+  const maxIndexPerOrbit = /* @__PURE__ */ new Map();
+  for (const node3 of Object.values(data.nodes || {})) {
+    const orbit = Number(node3.orbit) || 0;
+    const index = Number(node3.orbitIndex) || 0;
+    maxIndexPerOrbit.set(orbit, Math.max(maxIndexPerOrbit.get(orbit) ?? 0, index));
+  }
+  const skillsPerOrbit = [];
+  for (let orbit = 0; orbit <= 9; orbit++) {
+    const maxIndex = maxIndexPerOrbit.get(orbit);
+    if (maxIndex == null) {
+      skillsPerOrbit[orbit] = 1;
+      continue;
+    }
+    skillsPerOrbit[orbit] = orbit === 0 ? Math.max(maxIndex, 1) : Math.ceil(maxIndex / 12) * 12;
+  }
+  const angles = anglesByOrbit(skillsPerOrbit);
+  const nodes = [];
+  const positionById = /* @__PURE__ */ new Map();
+  for (const [idText, node3] of Object.entries(data.nodes || {})) {
+    const id = Number(idText);
+    const group = groupFor(node3.group);
+    if (!group || typeof group.x !== "number" || typeof group.y !== "number") continue;
+    const position = positionFor(group, Number(node3.orbit) || 0, Number(node3.orbitIndex) || 0, angles, POE2_ORBIT_RADII);
+    const isNotable = /Notable/i.test(String(node3.icon || "")) || /Notable/i.test(String(node3.nodeOverlay && node3.nodeOverlay.alloc || ""));
+    const kind = node3.ascendancyName ? "ascendancy" : node3.isKeystone ? "keystone" : isNotable ? "notable" : node3.isJewelSocket ? "jewel" : "normal";
+    nodes.push({
+      id,
+      x: Math.round(position.x * 10) / 10,
+      y: Math.round(position.y * 10) / 10,
+      name: node3.name || "",
+      kind,
+      ascendancy: node3.ascendancyName || null
+    });
+    positionById.set(id, true);
+  }
+  const edges = [];
+  const edgeSet = /* @__PURE__ */ new Set();
+  for (const [idText, node3] of Object.entries(data.nodes || {})) {
+    const id = Number(idText);
+    if (!positionById.has(id)) continue;
+    for (const connection of node3.connections || []) {
+      const other = Number(connection && connection.id);
+      if (!Number.isFinite(other) || !positionById.has(other) || other === id) continue;
+      const key = Math.min(id, other) + ":" + Math.max(id, other);
+      if (edgeSet.has(key)) continue;
+      edgeSet.add(key);
+      edges.push([Math.min(id, other), Math.max(id, other)]);
+    }
+  }
+  return finishMap("poe2", version3, nodes, edges, computeBounds(nodes));
+}
+function buildPassiveTreeMap(cfg, game) {
+  const normalizedGame = game === "poe2" ? "poe2" : "poe1";
+  const version3 = normalizedGame === "poe1" ? treeVersion(cfg) : cfg && cfg.poe2 && cfg.poe2.treeDataDir ? path9.basename(String(cfg.poe2.treeDataDir)) : "unknown";
+  const key = normalizedGame + ":" + version3;
+  const cached4 = mapCache.get(key);
+  if (cached4 && cachedTreeVersion.get(normalizedGame) === version3) return cached4;
+  const map2 = normalizedGame === "poe1" ? buildPoe1(cfg) : buildPoe2(cfg);
+  mapCache.set(key, map2);
+  cachedTreeVersion.set(normalizedGame, version3);
+  return map2;
+}
+
 // src/tools/util.mjs
 function json2(value) {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
@@ -52166,7 +52392,7 @@ async function poe2Status(cfg) {
     root: cfg.poe2 ? cfg.poe2.root : null,
     treeDataDir: cfg.poe2 ? cfg.poe2.treeDataDir : null,
     shareCode: maskShareCode3(cfg.poe2 && cfg.poe2.shareCode || null),
-    shareCodeFilePresent: cfg.poe2 ? fs10.existsSync(cfg.poe2.shareCodeFile) : false,
+    shareCodeFilePresent: cfg.poe2 ? fs11.existsSync(cfg.poe2.shareCodeFile) : false,
     modules: { store: false, talent: false },
     latest: null,
     talentTree: null,
@@ -52635,6 +52861,37 @@ function registerLocalTools(server) {
     })
   );
   server.registerTool(
+    "passive_tree_map",
+    {
+      title: "Passive tree geometry (node positions + adjacency)",
+      description: "Local PoB passive-tree data as node positions and edges, plus the allocated node ids of the snapshot. PoE1 uses TreeData/3_30, PoE2 uses TreeData/0_5. Lets a UI draw the tree and point at the nodes a tree scan recommends (the scan itself only returns ids/names).",
+      inputSchema: inputSchema({
+        game: gameSchema,
+        snapshot: snapshotSchema,
+        characterName: external_exports.string().optional().describe("PoE2 character channel (see characters_list); default: latest snapshot")
+      })
+    },
+    safe(async (args = {}) => {
+      const cfg = loadConfig();
+      const game = args.game === "poe2" ? "poe2" : "poe1";
+      let snapshotId = "latest";
+      let allocated = [];
+      if (game === "poe2") {
+        const snap = await loadPoe2Snapshot(cfg, args.snapshot, args.characterName);
+        snapshotId = snap.snapshotId;
+        const hashes = snap.summary && snap.summary.talents && Array.isArray(snap.summary.talents.hashes) ? snap.summary.talents.hashes : [];
+        allocated = hashes.map(Number).filter(Number.isFinite);
+      } else {
+        const snap = resolveSnapshot(cfg, args.snapshot, { locations: false });
+        snapshotId = snap.snapshotId;
+        const hashes = snap.summary && snap.summary.passives && Array.isArray(snap.summary.passives.hashes) ? snap.summary.passives.hashes : [];
+        allocated = hashes.map(Number).filter(Number.isFinite);
+      }
+      const map2 = buildPassiveTreeMap(cfg, game);
+      return json2({ game, snapshotId, allocated, ...map2 });
+    })
+  );
+  server.registerTool(
     "liquid_currency",
     {
       title: "Liquid currency history (unbound Divine / Chaos per snapshot)",
@@ -52738,11 +52995,11 @@ function registerLocalTools(server) {
     safe(async (args = {}) => {
       const cfg = loadConfig();
       const snapshotId = args.snapshot && args.snapshot !== "latest" ? args.snapshot : latestSnapshotId(cfg);
-      const file2 = path11.join(snapshotRawDir(cfg, snapshotId), "passives.json");
-      if (!fs10.existsSync(file2)) {
+      const file2 = path12.join(snapshotRawDir(cfg, snapshotId), "passives.json");
+      if (!fs11.existsSync(file2)) {
         throw new Error(`passives.json not found for snapshot ${snapshotId}: ${file2}`);
       }
-      const jsonText = fs10.readFileSync(file2, "utf8");
+      const jsonText = fs11.readFileSync(file2, "utf8");
       const payload = JSON.parse(jsonText);
       return json2({
         game: "poe1",
@@ -52900,10 +53157,10 @@ function registerResources(server) {
     { title: "Latest HTML report", description: "Self-contained HTML report generated by the PoE1 pipeline", mimeType: "text/html" },
     safe(async (uri) => {
       const cfg = loadConfig();
-      const file2 = path11.join(cfg.pipelineRoot, "reports", "latest.html");
+      const file2 = path12.join(cfg.pipelineRoot, "reports", "latest.html");
       const stat = statOrNull(file2);
       if (!stat) return resourceContent(uri, "text/plain", "No report generated yet. Use the report tool or the \u4E00\u952E\u66F4\u65B0\u5E76\u6253\u5F00\u62A5\u544A.bat script.");
-      return resourceContent(uri, "text/html", fs10.readFileSync(file2, "utf8"));
+      return resourceContent(uri, "text/html", fs11.readFileSync(file2, "utf8"));
     })
   );
   server.registerResource(
@@ -52942,8 +53199,8 @@ init_config();
 // src/ps.mjs
 init_paths();
 import { spawn } from "node:child_process";
-import fs11 from "node:fs";
-import path12 from "node:path";
+import fs12 from "node:fs";
+import path13 from "node:path";
 function decodePowerShell(buffer) {
   const utf8 = buffer.toString("utf8");
   if (!utf8.includes("\uFFFD")) return utf8;
@@ -52979,7 +53236,7 @@ function runPipeline(cfg, verbArgs, { timeoutMs } = {}) {
       new Error("Actions are disabled (config.allowActions=false or POE1CN_ALLOW_ACTIONS=0). Read-only tools still work.")
     );
   }
-  const scriptPath = path12.join(cfg.pipelineRoot, "PoE1CN.ps1");
+  const scriptPath = path13.join(cfg.pipelineRoot, "PoE1CN.ps1");
   const args = buildCommand(scriptPath, verbArgs);
   const limit = timeoutMs || cfg.actionTimeoutMs;
   const started = Date.now();
@@ -53077,8 +53334,8 @@ async function fetchSnapshot(cfg, { noStash = false, characterName } = {}) {
   };
 }
 function persistCharacterTarget(cfg, snapshotId, fallbackName) {
-  const configFile = path12.join(cfg.pipelineRoot, "config.json");
-  const conf = JSON.parse(fs11.readFileSync(configFile, "utf8"));
+  const configFile = path13.join(cfg.pipelineRoot, "config.json");
+  const conf = JSON.parse(fs12.readFileSync(configFile, "utf8"));
   let name = fallbackName;
   let league = null;
   try {
@@ -53091,7 +53348,7 @@ function persistCharacterTarget(cfg, snapshotId, fallbackName) {
   if (!changed) return { characterName: conf.characterName, league: conf.league ?? null, changed: false };
   conf.characterName = name;
   if (league) conf.league = league;
-  fs11.writeFileSync(configFile, JSON.stringify(conf, null, 2) + "\n", "utf8");
+  fs12.writeFileSync(configFile, JSON.stringify(conf, null, 2) + "\n", "utf8");
   return { characterName: name, league: league ?? conf.league ?? null, changed: true };
 }
 async function runReport(cfg, { snapshot, open: open3 = false } = {}) {
@@ -53528,7 +53785,7 @@ function registerActionTools(server) {
       const cfg = loadConfig();
       const game = args.game || "poe1";
       if (game === "poe2") {
-        const fs22 = await import("node:fs");
+        const fs23 = await import("node:fs");
         const { exportPoe2ToPobXml: exportPoe2ToPobXml2 } = await Promise.resolve().then(() => (init_pob_export(), pob_export_exports));
         const { mergeIntoPobFile: mergeIntoPobFile2 } = await Promise.resolve().then(() => (init_supplement(), supplement_exports));
         const result2 = exportPoe2ToPobXml2(cfg, {
@@ -53545,7 +53802,7 @@ function registerActionTools(server) {
               snapshot: result2.snapshotId,
               characterName: result2.characterName
             });
-            if (supplements2.found && result2.publishedTo && fs22.existsSync(result2.publishedTo)) {
+            if (supplements2.found && result2.publishedTo && fs23.existsSync(result2.publishedTo)) {
               const copy = mergeIntoPobFile2(cfg, {
                 game: "poe2",
                 filePath: result2.publishedTo,
@@ -53568,11 +53825,11 @@ function registerActionTools(server) {
       let supplements = null;
       if (result.ok && result.path && (args.format || "xml") === "xml") {
         try {
-          const fs22 = await import("node:fs");
+          const fs23 = await import("node:fs");
           const { mergeIntoPobFile: mergeIntoPobFile2 } = await Promise.resolve().then(() => (init_supplement(), supplement_exports));
           supplements = mergeIntoPobFile2(cfg, { filePath: result.path, snapshot: resolvedSnapshot });
           const published = result.publishedTo;
-          if (supplements.found && published && /\.xml$/i.test(published) && fs22.existsSync(published)) {
+          if (supplements.found && published && /\.xml$/i.test(published) && fs23.existsSync(published)) {
             const copy = mergeIntoPobFile2(cfg, { filePath: published, snapshot: resolvedSnapshot });
             supplements.published = { filePath: published, applied: copy.applied, skipped: copy.skipped };
           }
@@ -53652,8 +53909,8 @@ function registerActionTools(server) {
     },
     safe(async (args = {}) => {
       const cfg = loadConfig();
-      const fs22 = await import("node:fs");
-      const path22 = await import("node:path");
+      const fs23 = await import("node:fs");
+      const path23 = await import("node:path");
       const { readSummary: readSummary2, latestSnapshotId: latestSnapshotId2 } = await Promise.resolve().then(() => (init_paths(), paths_exports));
       const { historyWarehouseDir: historyWarehouseDir2, runDbImport: runDbImport2 } = await Promise.resolve().then(() => (init_history_ingest(), history_ingest_exports));
       const snapshotId = args.snapshot && args.snapshot !== "latest" ? String(args.snapshot) : latestSnapshotId2(cfg);
@@ -53682,8 +53939,8 @@ function registerActionTools(server) {
         recordedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       const dir = historyWarehouseDir2(cfg);
-      fs22.mkdirSync(dir, { recursive: true });
-      fs22.appendFileSync(path22.join(dir, "metrics.jsonl"), JSON.stringify(row) + "\n", "utf8");
+      fs23.mkdirSync(dir, { recursive: true });
+      fs23.appendFileSync(path23.join(dir, "metrics.jsonl"), JSON.stringify(row) + "\n", "utf8");
       const db = await runDbImport2(cfg);
       return json2({ ok: Boolean(db && db.ok), row, db: db && db.db ? db.db : db });
     })
@@ -53775,8 +54032,8 @@ function registerHtmlTools(server) {
 }
 
 // src/tools/supplement.mjs
-import fs20 from "node:fs";
-import path20 from "node:path";
+import fs21 from "node:fs";
+import path21 from "node:path";
 init_config();
 init_supplement();
 function readSpecNodeIds(xml) {
@@ -53791,7 +54048,7 @@ function readSpecNodeIds(xml) {
 }
 function pobBuildsDir(cfg) {
   try {
-    const raw = JSON.parse(fs20.readFileSync(path20.join(cfg.pipelineRoot, "config.json"), "utf8"));
+    const raw = JSON.parse(fs21.readFileSync(path21.join(cfg.pipelineRoot, "config.json"), "utf8"));
     return typeof raw.pobBuildsDir === "string" ? raw.pobBuildsDir : null;
   } catch {
     return null;
@@ -53950,16 +54207,16 @@ function registerSupplementTools(server) {
       const game = args.game || "poe1";
       const characterName = args.characterName || characterNameForSnapshot(cfg, args.snapshot);
       if (!characterName) throw new Error("Cannot resolve the character name: pass characterName explicitly.");
-      const exportPath = path20.join(cfg.pipelineRoot, "pob", `${characterName}.xml`);
-      if (!fs20.existsSync(exportPath)) {
+      const exportPath = path21.join(cfg.pipelineRoot, "pob", `${characterName}.xml`);
+      if (!fs21.existsSync(exportPath)) {
         throw new Error(`pob_export \u4EA7\u7269\u4E0D\u5B58\u5728\uFF1A${exportPath}\uFF08\u5148\u8DD1\u4E00\u6B21 pob_export\uFF09`);
       }
       const buildsDir = pobBuildsDir(cfg);
-      const pobPath = args.pobXmlPath || (buildsDir ? path20.join(buildsDir, `${characterName}.xml`) : null);
+      const pobPath = args.pobXmlPath || (buildsDir ? path21.join(buildsDir, `${characterName}.xml`) : null);
       if (!pobPath) throw new Error("\u65E0\u6CD5\u5B9A\u4F4D PoB \u4FDD\u5B58\u7684\u6587\u4EF6\uFF1A\u4F20 pobXmlPath\uFF0C\u6216\u5728 pipeline config.json \u914D pobBuildsDir");
-      if (!fs20.existsSync(pobPath)) throw new Error(`PoB \u6587\u4EF6\u4E0D\u5B58\u5728\uFF1A${pobPath}`);
-      const exportIds = readSpecNodeIds(fs20.readFileSync(exportPath, "utf8"));
-      const pobIds = readSpecNodeIds(fs20.readFileSync(pobPath, "utf8"));
+      if (!fs21.existsSync(pobPath)) throw new Error(`PoB \u6587\u4EF6\u4E0D\u5B58\u5728\uFF1A${pobPath}`);
+      const exportIds = readSpecNodeIds(fs21.readFileSync(exportPath, "utf8"));
+      const pobIds = readSpecNodeIds(fs21.readFileSync(pobPath, "utf8"));
       const clusterIds = [...pobIds].filter((id) => id >= 65536).sort((a, b) => a - b);
       const added = clusterIds.filter((id) => !exportIds.has(id));
       if (clusterIds.length === 0) {
@@ -53994,7 +54251,7 @@ init_paths();
 init_warehouse();
 var VERSION = "0.1.0";
 try {
-  VERSION = JSON.parse(fs21.readFileSync(path21.join(ROOT, "package.json"), "utf8")).version || VERSION;
+  VERSION = JSON.parse(fs22.readFileSync(path22.join(ROOT, "package.json"), "utf8")).version || VERSION;
 } catch {
 }
 function log(message) {
@@ -54034,7 +54291,7 @@ async function selftest() {
       cacheDir: cfg.cacheDir,
       allowActions: Boolean(cfg.allowActions)
     };
-    out.pipelineRootExists = fs21.existsSync(cfg.pipelineRoot);
+    out.pipelineRootExists = fs22.existsSync(cfg.pipelineRoot);
     if (!out.pipelineRootExists) ok = false;
     const status = getStatus(cfg);
     out.snapshots = status.snapshots;
