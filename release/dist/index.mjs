@@ -11,7 +11,7 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// src/config.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/config.mjs
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -132,7 +132,7 @@ function loadConfig({ reload = false } = {}) {
 }
 var here, ROOT, DEFAULTS, cached2;
 var init_config = __esm({
-  "src/config.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/config.mjs"() {
     here = path.dirname(fileURLToPath(import.meta.url));
     ROOT = path.resolve(here, "..");
     DEFAULTS = {
@@ -172,7 +172,7 @@ var init_config = __esm({
   }
 });
 
-// src/paths.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/paths.mjs
 var paths_exports = {};
 __export(paths_exports, {
   dataDir: () => dataDir,
@@ -470,12 +470,12 @@ function pobInfo(cfg) {
 }
 var jsonCache;
 var init_paths = __esm({
-  "src/paths.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/paths.mjs"() {
     jsonCache = /* @__PURE__ */ new Map();
   }
 });
 
-// src/warehouse.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/warehouse.mjs
 import fs3 from "node:fs";
 import path3 from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -596,13 +596,13 @@ function warehouseStatus(cfg) {
 }
 var FORBIDDEN;
 var init_warehouse = __esm({
-  "src/warehouse.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/warehouse.mjs"() {
     init_paths();
     FORBIDDEN = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|replace|begin|commit|rollback|savepoint|release)\b/i;
   }
 });
 
-// src/location.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/location.mjs
 var location_exports = {};
 __export(location_exports, {
   buildStashMap: () => buildStashMap,
@@ -1152,7 +1152,7 @@ function buildStashMap(cfg, { snapshot, tab, includeEmpty = true } = {}) {
 }
 var NORMAL_ROWS, NORMAL_COLS, QUAD_ROWS, QUAD_COLS, BAG_DEFAULT_ROWS, BAG_DEFAULT_COLS, SNAPSHOT_CACHE_LIMIT, CN_STASH, CN_OPEN, CN_CLOSE, CN_EQUIP, CN_BAG, CN_ORDINAL, CN_ROW, CN_COL, CN_OCCUPY, CN_CELL, CN_COMMA, CN_TIMES, CN_SPECIAL, CN_STACK, CN_TREE, CN_COORD, CN_UNKNOWN, snapshotCache, BAG_INVENTORY_ID;
 var init_location = __esm({
-  "src/location.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/location.mjs"() {
     init_paths();
     NORMAL_ROWS = 12;
     NORMAL_COLS = 12;
@@ -1183,7 +1183,7 @@ var init_location = __esm({
   }
 });
 
-// src/history-location.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/history-location.mjs
 function cacheKey(cfg, snapshotId) {
   const root = cfg && cfg.pipelineRoot != null ? String(cfg.pipelineRoot) : "";
   return root + CACHE_KEY_SEP + String(snapshotId);
@@ -1298,7 +1298,7 @@ function enrichHistoryEvents(cfg, events, options = {}) {
 }
 var INDEX_CACHE_LIMIT, EMPTY_INDEX, CACHE_KEY_SEP, indexCache, cacheHits, cacheMisses;
 var init_history_location = __esm({
-  "src/history-location.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/history-location.mjs"() {
     init_location();
     init_paths();
     INDEX_CACHE_LIMIT = 16;
@@ -1310,7 +1310,7 @@ var init_history_location = __esm({
   }
 });
 
-// src/tree.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tree.mjs
 var tree_exports = {};
 __export(tree_exports, {
   LuaTableParser: () => LuaTableParser,
@@ -1706,7 +1706,7 @@ function treeStatus(cfg) {
 }
 var TREE_CACHE_FORMAT, SCRIPT_ROOT, TREE_FILE_NAME, DEFAULT_TREE_DIR, WANTED_TOP_KEYS, NUMBER_RE, NAME_RE, HEX2_RE, HEX_CODE_RE, LuaTableParser;
 var init_tree = __esm({
-  "src/tree.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tree.mjs"() {
     TREE_CACHE_FORMAT = 2;
     SCRIPT_ROOT = path5.dirname(path5.dirname(fileURLToPath2(import.meta.url)));
     TREE_FILE_NAME = "tree.lua";
@@ -2086,7 +2086,7 @@ var init_tree = __esm({
   }
 });
 
-// src/data.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/data.mjs
 function lower2(value) {
   return String(value == null ? "" : value).toLowerCase();
 }
@@ -2552,7 +2552,7 @@ function getStatus(cfg) {
   };
 }
 var init_data = __esm({
-  "src/data.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/data.mjs"() {
     init_paths();
     init_warehouse();
     init_history_location();
@@ -2560,7 +2560,7 @@ var init_data = __esm({
   }
 });
 
-// src/poe2/source.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/source.mjs
 var source_exports = {};
 __export(source_exports, {
   POE2_CURRENCY_ENDPOINT: () => POE2_CURRENCY_ENDPOINT,
@@ -3182,7 +3182,7 @@ async function fetchPoe2Role(cfg) {
 }
 var API_BASE, POE2_ENDPOINTS, POE2_CURRENCY_ENDPOINT, POE2_KEY_DATA_ENDPOINT, DESKTOP_UA, REQUEST_HEADERS;
 var init_source = __esm({
-  "src/poe2/source.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/source.mjs"() {
     API_BASE = "https://www.wegame.com.cn/api/v1/wegame.pallas.poe2.Profile";
     POE2_ENDPOINTS = [
       "GetRoleInfo",
@@ -3204,7 +3204,7 @@ var init_source = __esm({
   }
 });
 
-// src/poe2/normalize.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/normalize.mjs
 function asArray(value) {
   return Array.isArray(value) ? value : [];
 }
@@ -3618,14 +3618,14 @@ function normalizePoe2(bundle) {
 }
 var MOD_GROUPS, LEVEL_PROPERTY_NAMES, RARITY_BY_NUMBER;
 var init_normalize = __esm({
-  "src/poe2/normalize.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/normalize.mjs"() {
     MOD_GROUPS = ["implicitMods", "explicitMods", "runeMods", "enchantMods", "utilityMods", "desecratedMods"];
     LEVEL_PROPERTY_NAMES = ["\u7B49\u7EA7", "Level"];
     RARITY_BY_NUMBER = ["Normal", "Magic", "Rare", "Unique"];
   }
 });
 
-// src/poe2/store.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/store.mjs
 var store_exports = {};
 __export(store_exports, {
   latestPoe2SnapshotId: () => latestPoe2SnapshotId,
@@ -4145,7 +4145,7 @@ function savePoe2Snapshot(cfg, bundle) {
 }
 var RAW_ENDPOINTS, TRACKED_KINDS, HISTORY_NAMES, tmpCounter;
 var init_store = __esm({
-  "src/poe2/store.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/store.mjs"() {
     init_normalize();
     RAW_ENDPOINTS = [
       "GetRoleInfo",
@@ -4164,7 +4164,7 @@ var init_store = __esm({
   }
 });
 
-// src/wealth.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/wealth.mjs
 import fs7 from "node:fs";
 import path8 from "node:path";
 function readJsonSafe(file2) {
@@ -4448,7 +4448,7 @@ function getWealthSummary(cfg, { snapshot } = {}) {
 }
 var KEY_CURRENCY_KEYS, CN_TO_KEY;
 var init_wealth = __esm({
-  "src/wealth.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/wealth.mjs"() {
     init_paths();
     KEY_CURRENCY_KEYS = [
       ["divine", "\u795E\u5723\u77F3"],
@@ -4477,7 +4477,7 @@ var init_wealth = __esm({
   }
 });
 
-// src/poe2/talent.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/talent.mjs
 var talent_exports = {};
 __export(talent_exports, {
   TREE_CACHE_FORMAT: () => TREE_CACHE_FORMAT2,
@@ -4504,10 +4504,17 @@ function numberOrNull2(value) {
   const number7 = Number(value);
   return Number.isFinite(number7) ? number7 : null;
 }
+function toArray(value) {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value).filter((k) => /^\d+$/.test(k)).sort((a, b) => Number(a) - Number(b));
+    return keys.map((k) => value[k]);
+  }
+  return [];
+}
 function stringArray2(value) {
-  if (!Array.isArray(value)) return [];
   const out = [];
-  for (const entry of value) {
+  for (const entry of toArray(value)) {
     if (typeof entry === "string") out.push(entry);
   }
   return out;
@@ -4528,7 +4535,7 @@ function resolveTreeDir2(cfg) {
   let dir = section.treeDataDir != null ? String(section.treeDataDir).trim() : "";
   dir = dir.replace(/[\\/]+$/, "");
   if (!dir) dir = DEFAULT_TREE_DIR2;
-  if (/\.json$/i.test(dir)) dir = path10.dirname(dir);
+  if (/\.(?:json|lua)$/i.test(dir)) dir = path10.dirname(dir);
   return path10.resolve(dir);
 }
 function treeVersion2(cfg) {
@@ -4540,15 +4547,21 @@ function treeVersion2(cfg) {
   return explicit || DEFAULT_VERSION;
 }
 function treeSourcePath2(cfg) {
-  return path10.join(resolveTreeDir2(cfg), TREE_FILE_NAME2);
+  const dir = resolveTreeDir2(cfg);
+  const jsonPath = path10.join(dir, TREE_FILE_NAME2);
+  if (fs9.existsSync(jsonPath)) return jsonPath;
+  const luaPath = path10.join(dir, TREE_LUA_FILE_NAME);
+  if (fs9.existsSync(luaPath)) return luaPath;
+  return jsonPath;
 }
 function treeCachePath2(cfg) {
   return path10.join(resolveCacheDir2(cfg), CACHE_PREFIX + treeVersion2(cfg) + ".json");
 }
 function projectOptions(rawOptions) {
-  if (!Array.isArray(rawOptions)) return null;
+  const list = toArray(rawOptions);
+  if (list.length === 0) return null;
   const options = [];
-  for (const raw of rawOptions) {
+  for (const raw of list) {
     if (!raw || typeof raw !== "object") continue;
     options.push({
       id: numberOrNull2(raw.id),
@@ -4584,24 +4597,22 @@ function projectNode2(id, raw) {
   if (typeof source.stringId === "string" && source.stringId !== "") node3.stringId = source.stringId;
   return node3;
 }
-function projectClass(rawClass) {
+function projectClass(rawClass, fallbackIntegerId = null) {
   const source = rawClass && typeof rawClass === "object" ? rawClass : {};
   const ascendancies = [];
-  if (Array.isArray(source.ascendancies)) {
-    for (const rawAscendancy of source.ascendancies) {
-      if (!rawAscendancy || typeof rawAscendancy !== "object") continue;
-      const name = rawAscendancy.name != null ? String(rawAscendancy.name) : rawAscendancy.id != null ? String(rawAscendancy.id) : "";
-      if (!name) continue;
-      ascendancies.push({
-        id: rawAscendancy.id != null ? String(rawAscendancy.id) : name,
-        internalId: rawAscendancy.internalId != null ? String(rawAscendancy.internalId) : null,
-        name
-      });
-    }
+  for (const rawAscendancy of toArray(source.ascendancies)) {
+    if (!rawAscendancy || typeof rawAscendancy !== "object") continue;
+    const name = rawAscendancy.name != null ? String(rawAscendancy.name) : rawAscendancy.id != null ? String(rawAscendancy.id) : "";
+    if (!name) continue;
+    ascendancies.push({
+      id: rawAscendancy.id != null ? String(rawAscendancy.id) : name,
+      internalId: rawAscendancy.internalId != null ? String(rawAscendancy.internalId) : null,
+      name
+    });
   }
   return {
     name: typeof source.name === "string" ? source.name : "",
-    integerId: numberOrNull2(source.integerId),
+    integerId: numberOrNull2(source.integerId) ?? fallbackIntegerId,
     ascendancies
   };
 }
@@ -4642,9 +4653,19 @@ function buildTree2(parsed, version3, source) {
     if (node3.ascendancyName) counts.ascendancyNodes += 1;
   }
   const classes = [];
-  for (const rawClass of Array.isArray(parsed && parsed.classes) ? parsed.classes : []) {
-    if (!rawClass || typeof rawClass !== "object") continue;
-    classes.push(projectClass(rawClass));
+  const rawClasses = parsed && parsed.classes;
+  if (Array.isArray(rawClasses)) {
+    for (let idx = 0; idx < rawClasses.length; idx += 1) {
+      const rawClass = rawClasses[idx];
+      if (!rawClass || typeof rawClass !== "object") continue;
+      classes.push(projectClass(rawClass, idx));
+    }
+  } else if (rawClasses && typeof rawClasses === "object") {
+    for (const key of Object.keys(rawClasses).sort((a, b) => Number(a) - Number(b))) {
+      const rawClass = rawClasses[key];
+      if (!rawClass || typeof rawClass !== "object") continue;
+      classes.push(projectClass(rawClass, numberOrNull2(key)));
+    }
   }
   const ascendancies = /* @__PURE__ */ new Map();
   for (const klass of classes) {
@@ -4658,7 +4679,7 @@ function buildTree2(parsed, version3, source) {
     }
   }
   const jewelSlots = [];
-  for (const rawId of Array.isArray(parsed && parsed.jewelSlots) ? parsed.jewelSlots : []) {
+  for (const rawId of toArray(parsed && parsed.jewelSlots)) {
     const id = numberOrNull2(rawId);
     if (id != null) jewelSlots.push(id);
   }
@@ -4728,7 +4749,7 @@ function loadTree2(cfg, options = {}) {
     }
   }
   const text = fs9.readFileSync(source, "utf8");
-  const parsed = JSON.parse(text);
+  const parsed = /\.lua$/i.test(source) ? parseLuaSections(text, ["classes", "nodes", "jewelSlots"]) : JSON.parse(text);
   const tree = buildTree2(parsed, version3, source);
   const parsedAt = (/* @__PURE__ */ new Date()).toISOString();
   try {
@@ -5125,19 +5146,21 @@ function resolveTalents(cfg, input2, opts) {
   result.ms = roundMs(nowMs2() - started);
   return result;
 }
-var TREE_CACHE_FORMAT2, SCRIPT_ROOT2, TREE_FILE_NAME2, DEFAULT_TREE_DIR2, DEFAULT_VERSION, CACHE_PREFIX;
+var TREE_CACHE_FORMAT2, SCRIPT_ROOT2, TREE_FILE_NAME2, TREE_LUA_FILE_NAME, DEFAULT_TREE_DIR2, DEFAULT_VERSION, CACHE_PREFIX;
 var init_talent = __esm({
-  "src/poe2/talent.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/talent.mjs"() {
+    init_tree();
     TREE_CACHE_FORMAT2 = 1;
     SCRIPT_ROOT2 = path10.dirname(path10.dirname(path10.dirname(fileURLToPath3(import.meta.url))));
     TREE_FILE_NAME2 = "tree.json";
+    TREE_LUA_FILE_NAME = "tree.lua";
     DEFAULT_TREE_DIR2 = "E:/worksrc/PathOfBuildingCommunity/PathOfBuilding-PoE2/src/TreeData/0_5";
     DEFAULT_VERSION = "0_5";
     CACHE_PREFIX = "poe2-tree-";
   }
 });
 
-// src/history-report.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/history-report.mjs
 var history_report_exports = {};
 __export(history_report_exports, {
   characterDiff: () => characterDiff,
@@ -5689,7 +5712,7 @@ function poe2CharacterDiff(cfg, { characterName, from, to } = {}) {
 }
 var MAX_ROWS;
 var init_history_report = __esm({
-  "src/history-report.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/history-report.mjs"() {
     init_warehouse();
     init_paths();
     init_store();
@@ -5697,7 +5720,7 @@ var init_history_report = __esm({
   }
 });
 
-// src/translate.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/translate.mjs
 var translate_exports = {};
 __export(translate_exports, {
   TRANSLATE_CACHE_FORMAT: () => TRANSLATE_CACHE_FORMAT,
@@ -6120,7 +6143,7 @@ function translateStatus2(cfg) {
 }
 var TRANSLATE_CACHE_FORMAT, SCRIPT_ROOT3, CACHE_FILE_NAME, SUPPORT_SUFFIX, AWAKENED_SUFFIX, BASE_CSV_FILES, UNIQUE_CSV_FILE, GEM_CSV_FILES, PIPELINE_CACHE_FILES, PIPELINE_CACHE_META;
 var init_translate = __esm({
-  "src/translate.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/translate.mjs"() {
     TRANSLATE_CACHE_FORMAT = 1;
     SCRIPT_ROOT3 = path11.dirname(path11.dirname(fileURLToPath4(import.meta.url)));
     CACHE_FILE_NAME = "translate-names.json";
@@ -6140,7 +6163,7 @@ var init_translate = __esm({
   }
 });
 
-// src/history-ingest.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/history-ingest.mjs
 var history_ingest_exports = {};
 __export(history_ingest_exports, {
   historyWarehouseDir: () => historyWarehouseDir,
@@ -6387,7 +6410,7 @@ async function ingestCharacterHistory(cfg, options = {}) {
 }
 var STREAMS;
 var init_history_ingest = __esm({
-  "src/history-ingest.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/history-ingest.mjs"() {
     init_paths();
     init_wealth();
     STREAMS = {
@@ -6398,7 +6421,7 @@ var init_history_ingest = __esm({
   }
 });
 
-// src/supplement.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/supplement.mjs
 var supplement_exports = {};
 __export(supplement_exports, {
   SUPPLEMENT_SCHEMA: () => SUPPLEMENT_SCHEMA,
@@ -6822,7 +6845,7 @@ function mergeIntoPobFile(cfg, { filePath, snapshot, game = "poe1", characterNam
 }
 var SUPPLEMENT_SCHEMA, MAX_SPECTRES, AG_ITEM_SET_TITLE;
 var init_supplement = __esm({
-  "src/supplement.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/supplement.mjs"() {
     init_data();
     init_paths();
     SUPPLEMENT_SCHEMA = 1;
@@ -6831,7 +6854,7 @@ var init_supplement = __esm({
   }
 });
 
-// src/poe2/translate.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/translate.mjs
 import fs15 from "node:fs";
 import path16 from "node:path";
 function normalizeKey(text) {
@@ -7348,7 +7371,7 @@ function loadPoe2Translator(cfg, { forceReload = false } = {}) {
 }
 var DEFAULT_CN_CATALOG_DIR, DEFAULT_POB2_ROOT, BASE_CSV_FILES2, UNIQUE_CSV_FILES, GEM_CSV_FILES2, ROMAN_TIERS, cachedBundle, STAT_GROUP_PRIORITY, FALLBACK_MOD_RULES;
 var init_translate2 = __esm({
-  "src/poe2/translate.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/translate.mjs"() {
     init_store();
     DEFAULT_CN_CATALOG_DIR = "E:/worksrc/poe-trade-mcp/cache/catalog/poe2";
     DEFAULT_POB2_ROOT = "E:/worksrc/PathOfBuildingCommunity/PathOfBuilding-PoE2";
@@ -7468,7 +7491,7 @@ var init_translate2 = __esm({
   }
 });
 
-// src/poe2/pob-export.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/pob-export.mjs
 var pob_export_exports = {};
 __export(pob_export_exports, {
   exportPoe2ToPobXml: () => exportPoe2ToPobXml
@@ -8087,7 +8110,7 @@ ${xmlText(itemText)}
 }
 var INVENTORY_TO_POB2_SLOT;
 var init_pob_export = __esm({
-  "src/poe2/pob-export.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/pob-export.mjs"() {
     init_store();
     init_talent();
     init_translate2();
@@ -8109,7 +8132,7 @@ var init_pob_export = __esm({
   }
 });
 
-// src/html/server.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/html/server.mjs
 var server_exports = {};
 __export(server_exports, {
   ensureReportsServer: () => ensureReportsServer,
@@ -8257,7 +8280,7 @@ function stopReportsServer() {
 }
 var MIME, state;
 var init_server = __esm({
-  "src/html/server.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/html/server.mjs"() {
     init_config();
     MIME = {
       ".html": "text/html; charset=utf-8",
@@ -8279,7 +8302,7 @@ var init_server = __esm({
   }
 });
 
-// src/html/stash-view.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/html/stash-view.mjs
 var stash_view_exports = {};
 __export(stash_view_exports, {
   renderStashHtml: () => renderStashHtml
@@ -8622,14 +8645,14 @@ main{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;padding:14p
 }
 var SLOT_LABELS;
 var init_stash_view = __esm({
-  "src/html/stash-view.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/html/stash-view.mjs"() {
     init_config();
     init_paths();
     SLOT_LABELS = { Weapon: "\u6B66\u5668", Weapon2: "\u6B66\u5668 2", Helm: "\u5934\u76D4", BodyArmour: "\u80F8\u7532", Gloves: "\u624B\u5957", Boots: "\u978B\u5B50", Belt: "\u8170\u5E26", Amulet: "\u9879\u94FE", Ring: "\u6212\u6307", Ring2: "\u6212\u6307 2", Flask: "\u836F\u5242" };
   }
 });
 
-// src/poe2/view.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/view.mjs
 import fs19 from "node:fs";
 function errorMessage2(error63) {
   return error63 && error63.message ? String(error63.message) : String(error63);
@@ -9311,7 +9334,7 @@ function mapJewels(summaryJewels, resolved) {
 }
 var SLOT_LABELS2, SLOT_ORDER, NODE_RADIUS, NODE_FILL, NODE_STROKE, EDGE_STYLE, SET_RING, GRAPH_PADDING, GRAPH_DISPLAY_WIDTH, GRAPH_MAX_CONTEXT, TALENT_NODE_SORT, geometryCache;
 var init_view = __esm({
-  "src/poe2/view.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/poe2/view.mjs"() {
     init_store();
     init_talent();
     SLOT_LABELS2 = {
@@ -9376,7 +9399,7 @@ var init_view = __esm({
   }
 });
 
-// src/html/character-view.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/html/character-view.mjs
 var character_view_exports = {};
 __export(character_view_exports, {
   default: () => character_view_default,
@@ -10020,7 +10043,7 @@ ${profileHtml}
 }
 var KIND_LABELS, TITLE, character_view_default;
 var init_character_view = __esm({
-  "src/html/character-view.mjs"() {
+  "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/html/character-view.mjs"() {
     init_paths();
     init_store();
     init_view();
@@ -10038,11 +10061,11 @@ var init_character_view = __esm({
   }
 });
 
-// src/index.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/index.mjs
 import fs22 from "node:fs";
 import path22 from "node:path";
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
 var __create = Object.create;
 var __defProp2 = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -10082,7 +10105,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   enumerable: true
 }) : target, mod));
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/dialects-CDpMbily.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/dialects-CDpMbily.mjs
 var DRAFT_2020_12_URIS = /* @__PURE__ */ new Set(["https://json-schema.org/draft/2020-12/schema", "http://json-schema.org/draft/2020-12/schema"]);
 var DRAFT_2019_09_URIS = /* @__PURE__ */ new Set(["https://json-schema.org/draft/2019-09/schema", "http://json-schema.org/draft/2019-09/schema"]);
 var DRAFT_07_URIS = /* @__PURE__ */ new Set(["https://json-schema.org/draft-07/schema", "http://json-schema.org/draft-07/schema"]);
@@ -10099,7 +10122,7 @@ function declaredDialect(schema, remedy) {
   throw new Error(`JSON Schema declares an unsupported dialect ("$schema": "${schema.$schema.slice(0, 200)}"). The default validator supports JSON Schema 2020-12, 2019-09, draft-07, and draft-06; ${remedy}`);
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -10955,7 +10978,7 @@ function constantCatch(value) {
   return fn;
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/core.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -11076,7 +11099,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/errors.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -11191,7 +11214,7 @@ function formatError(error63, mapper = (issue3) => issue3.message) {
   return fieldErrors;
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/parse.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -11339,7 +11362,7 @@ var _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
   return _safeParseAsync(_Err)(schema, value, _ctx);
 };
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js
 var cuid = /^[cC][0-9a-z]{6,}$/;
 var cuid2 = /^[0-9a-z]+$/;
 var ulid = /^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$/;
@@ -11399,7 +11422,7 @@ var _null = /^null$/i;
 var lowercase = /^[^A-Z]*$/;
 var uppercase = /^[^a-z]*$/;
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/checks.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a5;
   inst._zod ?? (inst._zod = {});
@@ -11719,7 +11742,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/doc.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -11760,14 +11783,14 @@ ${content.join("\n")}
   }
 };
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/versions.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/versions.js
 var version = {
   major: 4,
   minor: 6,
   patch: 7
 };
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/schemas.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a5;
   inst ?? (inst = {});
@@ -13499,7 +13522,7 @@ function handleRefineResult(result, payload, input2, inst) {
   }
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/memoizer.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -13773,7 +13796,7 @@ function isBackEdge(ctx, value) {
   return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/locales/en.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/locales/en.js
 var error = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -13898,7 +13921,7 @@ function en_default() {
   };
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/registries.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/registries.js
 var _a2;
 var $ZodRegistry = class {
   constructor() {
@@ -13946,7 +13969,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/api.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -14499,7 +14522,7 @@ function _check(fn, params) {
   return ch;
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -15029,7 +15052,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
   return finalize(ctx, schema);
 };
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/json-schema-processors.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value) => {
   if (agg[key] === void 0 || value > agg[key])
     agg[key] = value;
@@ -15777,7 +15800,7 @@ function toJSONSchema(input2, params) {
   return finalize(ctx, input2);
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/errors.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key, make) {
   Object.defineProperty(proto, key, {
@@ -15822,7 +15845,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
   Parent: Error
 });
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/parse.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/parse.js
 var parse = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -15836,7 +15859,7 @@ var safeDecode = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
     config(en_default());
@@ -16870,7 +16893,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/compat.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/compat.js
 var ZodIssueCode = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -16888,7 +16911,7 @@ var ZodFirstPartyTypeKind;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind3) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/iso.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -16913,7 +16936,7 @@ function duration2(params) {
   return _isoDuration(ZodISODuration, params);
 }
 
-// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/coerce.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint2,
@@ -16938,7 +16961,7 @@ function date3(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+core@2.4.0/node_modules/@modelcontextprotocol/core/dist/schemas-DscsoNZN.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+core@2.4.0/node_modules/@modelcontextprotocol/core/dist/schemas-DscsoNZN.mjs
 var LATEST_PROTOCOL_VERSION = "2025-11-25";
 var SUPPORTED_PROTOCOL_VERSIONS = [
   LATEST_PROTOCOL_VERSION,
@@ -17727,7 +17750,7 @@ var ServerResultSchema = union([
   SubscriptionsListenResultSchema
 ]);
 
-// node_modules/.pnpm/@modelcontextprotocol+core@2.4.0/node_modules/@modelcontextprotocol/core/dist/auth-UMQCo-ad.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+core@2.4.0/node_modules/@modelcontextprotocol/core/dist/auth-UMQCo-ad.mjs
 var SafeUrlSchema = url().superRefine((val, ctx) => {
   if (!URL.canParse(val)) {
     ctx.addIssue({
@@ -17881,7 +17904,7 @@ var OAuthTokenRevocationRequestSchema = object({
   token_type_hint: string2().optional()
 }).strip();
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/src-DdvbAHrR.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/src-DdvbAHrR.mjs
 var BRANDS = Symbol.for("mcp.sdk.errorBrands");
 function stampErrorBrands(instance, ctor) {
   const brands = /* @__PURE__ */ new Set();
@@ -22552,7 +22575,7 @@ function normalizeRawShapeSchema(schema) {
   return schema;
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/ajvProvider-DyjnscPj.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/ajvProvider-DyjnscPj.mjs
 var require_code$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.regexpCode = exports.getEsmExportName = exports.getProperty = exports.safeStringify = exports.stringify = exports.strConcat = exports.addCodeArg = exports.str = exports._ = exports.nil = exports._Code = exports.Name = exports.IDENTIFIER = exports._CodeOrName = void 0;
@@ -29915,10 +29938,10 @@ var AjvJsonSchemaValidator = class {
 };
 var Ajv = import_ajv.Ajv;
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/shimsNode.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/shimsNode.mjs
 import process2 from "node:process";
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/mcp-oHn3ureC.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/mcp-oHn3ureC.mjs
 var COMPLETABLE_SYMBOL = Symbol.for("mcp.completable");
 function isCompletable(schema) {
   return !!schema && typeof schema === "object" && COMPLETABLE_SYMBOL in schema;
@@ -31583,7 +31606,7 @@ function unwrapOptionalSchema(schema) {
   return schema.def?.innerType ?? schema;
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/listenRouter-Bartj63y.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/listenRouter-Bartj63y.mjs
 function listenFilterAccepts(filter, event) {
   switch (event.kind) {
     case "tools_list_changed":
@@ -31769,10 +31792,10 @@ function notificationToServerEvent(method, uri) {
   }
 }
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/index.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/index.mjs
 var DEFAULT_MAX_REQUEST_BODY_SIZE = 4 * 1024 * 1024;
 
-// node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/stdio.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/stdio.mjs
 var swallowsErrorsAfterClose = Symbol("swallowsErrorsAfterClose");
 var StdioServerTransport = class {
   _readBuffer;
@@ -32270,14 +32293,14 @@ function toError(value) {
   return value instanceof Error ? value : new Error(String(value));
 }
 
-// src/index.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/index.mjs
 init_config();
 
-// src/tools/local.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tools/local.mjs
 import fs11 from "node:fs";
 import path12 from "node:path";
 
-// node_modules/zod/v4/classic/external.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand2,
@@ -32540,7 +32563,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// node_modules/zod/v4/core/index.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/index.js
 var core_exports4 = {};
 __export(core_exports4, {
   $ZodAny: () => $ZodAny2,
@@ -32857,7 +32880,7 @@ __export(core_exports4, {
   withParser: () => withParser2
 });
 
-// node_modules/zod/v4/core/util.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/util.js
 var util_exports2 = {};
 __export(util_exports2, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES2,
@@ -33713,7 +33736,7 @@ function constantCatch2(value) {
   return fn;
 }
 
-// node_modules/zod/v4/core/core.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/core.js
 var _a3;
 var NEVER2 = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -33835,7 +33858,7 @@ function config2(newConfig) {
   return globalConfig2;
 }
 
-// node_modules/zod/v4/core/errors.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/errors.js
 function _getMessage2() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer2, 2));
@@ -34027,7 +34050,7 @@ function prettifyError2(error63) {
   return lines.join("\n");
 }
 
-// node_modules/zod/v4/core/parse.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/parse.js
 function finalizeParams2(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -34187,7 +34210,7 @@ var _safeDecodeAsync2 = (_Err) => async (schema, value, _ctx) => {
 };
 var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync2($ZodRealError2);
 
-// node_modules/zod/v4/core/regexes.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/regexes.js
 var regexes_exports2 = {};
 __export(regexes_exports2, {
   anyString: () => anyString2,
@@ -34359,7 +34382,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// node_modules/zod/v4/core/checks.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/checks.js
 var $ZodCheck2 = /* @__PURE__ */ $constructor2("$ZodCheck", (inst, def) => {
   var _a5;
   inst._zod ?? (inst._zod = {});
@@ -34835,7 +34858,7 @@ var $ZodCheckOverwrite2 = /* @__PURE__ */ $constructor2("$ZodCheckOverwrite", (i
   };
 });
 
-// node_modules/zod/v4/core/doc.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/doc.js
 var Doc2 = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -34876,14 +34899,14 @@ ${content.join("\n")}
   }
 };
 
-// node_modules/zod/v4/core/versions.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/versions.js
 var version2 = {
   major: 4,
   minor: 6,
   patch: 7
 };
 
-// node_modules/zod/v4/core/schemas.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/schemas.js
 var $ZodType2 = /* @__PURE__ */ $constructor2("$ZodType", (inst, def) => {
   var _a5;
   inst ?? (inst = {});
@@ -37325,7 +37348,7 @@ function handleRefineResult2(result, payload, input2, inst) {
   }
 }
 
-// node_modules/zod/v4/core/memoizer.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError2 = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -37602,7 +37625,7 @@ function isBackEdge2(ctx, value) {
   return backEdges !== void 0 && isRef2(value) && backEdges.has(value);
 }
 
-// node_modules/zod/v4/locales/index.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/index.js
 var locales_exports2 = {};
 __export(locales_exports2, {
   ar: () => ar_default,
@@ -37670,7 +37693,7 @@ __export(locales_exports2, {
   zhTW: () => zh_TW_default
 });
 
-// node_modules/zod/v4/locales/ar.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ar.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0641", verb: "\u0623\u0646 \u064A\u062D\u0648\u064A" },
@@ -37782,7 +37805,7 @@ function ar_default() {
   };
 }
 
-// node_modules/zod/v4/locales/az.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/az.js
 var error3 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmal\u0131d\u0131r" },
@@ -37893,7 +37916,7 @@ function az_default() {
   };
 }
 
-// node_modules/zod/v4/locales/be.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -38062,7 +38085,7 @@ function be_default() {
   };
 }
 
-// node_modules/zod/v4/locales/bg.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/bg.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0430", verb: "\u0434\u0430 \u0441\u044A\u0434\u044A\u0440\u0436\u0430" },
@@ -38188,7 +38211,7 @@ function bg_default() {
   };
 }
 
-// node_modules/zod/v4/locales/bn.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/bn.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "\u0985\u0995\u09CD\u09B7\u09B0", verb: "\u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7" },
@@ -38302,7 +38325,7 @@ function bn_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ca.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ca.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "car\xE0cters", verb: "contenir" },
@@ -38416,7 +38439,7 @@ function ca_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ckb.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ckb.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "\u067E\u06CC\u062A", verb: "\u0628\u06CE\u062A" },
@@ -38549,7 +38572,7 @@ function ckb_default() {
   };
 }
 
-// node_modules/zod/v4/locales/cs.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/cs.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "znak\u016F", verb: "m\xEDt" },
@@ -38666,7 +38689,7 @@ function cs_default() {
   };
 }
 
-// node_modules/zod/v4/locales/da.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/da.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -38787,7 +38810,7 @@ function da_default() {
   };
 }
 
-// node_modules/zod/v4/locales/de.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/de.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -38901,7 +38924,7 @@ function de_default() {
   };
 }
 
-// node_modules/zod/v4/locales/el.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/el.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "\u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2", verb: "\u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9" },
@@ -39014,7 +39037,7 @@ function el_default() {
   };
 }
 
-// node_modules/zod/v4/locales/en.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/en.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -39139,7 +39162,7 @@ function en_default2() {
   };
 }
 
-// node_modules/zod/v4/locales/eo.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/eo.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -39254,7 +39277,7 @@ function eo_default() {
   };
 }
 
-// node_modules/zod/v4/locales/es.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/es.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -39391,7 +39414,7 @@ function es_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fa.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/fa.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "\u06A9\u0627\u0631\u0627\u06A9\u062A\u0631", verb: "\u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F" },
@@ -39511,7 +39534,7 @@ function fa_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fi.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/fi.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "merkki\xE4", subject: "merkkijonon" },
@@ -39629,7 +39652,7 @@ function fi_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fr.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/fr.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -39759,7 +39782,7 @@ function fr_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fr-CA.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/fr-CA.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -39872,7 +39895,7 @@ function fr_CA_default() {
   };
 }
 
-// node_modules/zod/v4/locales/gu.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/gu.js
 var error20 = () => {
   const Sizable = {
     string: { unit: "\u0A85\u0A95\u0ACD\u0AB7\u0AB0", verb: "\u0AB9\u0ACB\u0AB5\u0ABE \u0A9C\u0ACB\u0A88\u0A8F" },
@@ -39986,7 +40009,7 @@ function gu_default() {
   };
 }
 
-// node_modules/zod/v4/locales/he.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/he.js
 var error21 = () => {
   const TypeNames = {
     string: { label: "\u05DE\u05D7\u05E8\u05D5\u05D6\u05EA", gender: "f" },
@@ -40188,7 +40211,7 @@ function he_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hi.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/hi.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F" },
@@ -40300,7 +40323,7 @@ function hi_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hr.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/hr.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -40427,7 +40450,7 @@ function hr_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hu.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/hu.js
 var error24 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -40541,7 +40564,7 @@ function hu_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hy.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count, one, many) {
   return Math.abs(count) === 1 ? one : many;
 }
@@ -40700,7 +40723,7 @@ function hy_default() {
   };
 }
 
-// node_modules/zod/v4/locales/id.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/id.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -40812,7 +40835,7 @@ function id_default() {
   };
 }
 
-// node_modules/zod/v4/locales/is.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/is.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "a\xF0 hafa" },
@@ -40927,7 +40950,7 @@ function is_default() {
   };
 }
 
-// node_modules/zod/v4/locales/it.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/it.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -41041,7 +41064,7 @@ function it_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ja.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ja.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "\u6587\u5B57", verb: "\u3067\u3042\u308B" },
@@ -41154,7 +41177,7 @@ function ja_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ka.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ka.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "\u10E1\u10D8\u10DB\u10D1\u10DD\u10DA\u10DD", verb: "\u10E3\u10DC\u10D3\u10D0 \u10E8\u10D4\u10D8\u10EA\u10D0\u10D5\u10D3\u10D4\u10E1" },
@@ -41272,7 +41295,7 @@ function ka_default() {
   };
 }
 
-// node_modules/zod/v4/locales/km.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/km.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "\u178F\u17BD\u17A2\u1780\u17D2\u179F\u179A", verb: "\u1782\u17BD\u179A\u1798\u17B6\u1793" },
@@ -41388,12 +41411,12 @@ function km_default() {
   };
 }
 
-// node_modules/zod/v4/locales/kh.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// node_modules/zod/v4/locales/kn.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/kn.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "\u0C85\u0C95\u0CCD\u0CB7\u0CB0\u0C97\u0CB3\u0CC1", verb: "\u0CB9\u0CCA\u0C82\u0CA6\u0CB2\u0CC1" },
@@ -41509,7 +41532,7 @@ function kn_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ko.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ko.js
 var error33 = () => {
   const Sizable = {
     string: { unit: "\uBB38\uC790", verb: "to have" },
@@ -41626,7 +41649,7 @@ function ko_default() {
   };
 }
 
-// node_modules/zod/v4/locales/lt.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/lt.js
 var capitalizeFirstCharacter = (text) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
@@ -41834,7 +41857,7 @@ function lt_default() {
   };
 }
 
-// node_modules/zod/v4/locales/mk.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/mk.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "\u0437\u043D\u0430\u0446\u0438", verb: "\u0434\u0430 \u0438\u043C\u0430\u0430\u0442" },
@@ -41949,7 +41972,7 @@ function mk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ms.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ms.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -42062,7 +42085,7 @@ function ms_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ne.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ne.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0939\u0941\u0928\u0941\u092A\u0930\u094D\u091B" },
@@ -42174,7 +42197,7 @@ function ne_default() {
   };
 }
 
-// node_modules/zod/v4/locales/nl.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/nl.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -42290,7 +42313,7 @@ function nl_default() {
   };
 }
 
-// node_modules/zod/v4/locales/nn.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/nn.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "\xE5 ha" },
@@ -42404,7 +42427,7 @@ function nn_default() {
   };
 }
 
-// node_modules/zod/v4/locales/no.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/no.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "\xE5 ha" },
@@ -42518,7 +42541,7 @@ function no_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ota.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ota.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmal\u0131d\u0131r" },
@@ -42633,7 +42656,7 @@ function ota_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ps.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ps.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "\u062A\u0648\u06A9\u064A", verb: "\u0648\u0644\u0631\u064A" },
@@ -42753,7 +42776,7 @@ function ps_default() {
   };
 }
 
-// node_modules/zod/v4/locales/pl.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/pl.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "znak\xF3w", verb: "mie\u0107" },
@@ -42868,7 +42891,7 @@ function pl_default() {
   };
 }
 
-// node_modules/zod/v4/locales/pt.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/pt.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -43012,7 +43035,7 @@ function pt_default() {
   };
 }
 
-// node_modules/zod/v4/locales/pt-BR.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/pt-BR.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -43157,7 +43180,7 @@ function pt_BR_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ro.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ro.js
 var error46 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "s\u0103 aib\u0103" },
@@ -43280,7 +43303,7 @@ function ro_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ru.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -43449,7 +43472,7 @@ function ru_default() {
   };
 }
 
-// node_modules/zod/v4/locales/sk.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/sk.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "ma\u0165" },
@@ -43566,7 +43589,7 @@ function sk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/sl.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/sl.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -43681,7 +43704,7 @@ function sl_default() {
   };
 }
 
-// node_modules/zod/v4/locales/sv.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/sv.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -43797,7 +43820,7 @@ function sv_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ta.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ta.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "\u0B8E\u0BB4\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BCD\u0B95\u0BB3\u0BCD", verb: "\u0B95\u0BCA\u0BA3\u0BCD\u0B9F\u0BBF\u0BB0\u0BC1\u0B95\u0BCD\u0B95 \u0BB5\u0BC7\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD" },
@@ -43913,7 +43936,7 @@ function ta_default() {
   };
 }
 
-// node_modules/zod/v4/locales/tg.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/tg.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "\u0430\u043B\u043E\u043C\u0430\u0442", verb: "\u0434\u043E\u0448\u0442\u0430 \u0431\u043E\u0448\u0430\u0434" },
@@ -44030,7 +44053,7 @@ function tg_default() {
   };
 }
 
-// node_modules/zod/v4/locales/th.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/th.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23", verb: "\u0E04\u0E27\u0E23\u0E21\u0E35" },
@@ -44146,7 +44169,7 @@ function th_default() {
   };
 }
 
-// node_modules/zod/v4/locales/tk.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/tk.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -44254,7 +44277,7 @@ function tk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/tr.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/tr.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmal\u0131" },
@@ -44365,7 +44388,7 @@ function tr_default() {
   };
 }
 
-// node_modules/zod/v4/locales/uk.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/uk.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432", verb: "\u043C\u0430\u0442\u0438\u043C\u0435" },
@@ -44479,12 +44502,12 @@ function uk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ua.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// node_modules/zod/v4/locales/ur.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/ur.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0648\u0641", verb: "\u06C1\u0648\u0646\u0627" },
@@ -44600,7 +44623,7 @@ function ur_default() {
   };
 }
 
-// node_modules/zod/v4/locales/uz.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/uz.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo\u2018lishi kerak" },
@@ -44714,7 +44737,7 @@ function uz_default() {
   };
 }
 
-// node_modules/zod/v4/locales/vi.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/vi.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "k\xFD t\u1EF1", verb: "c\xF3" },
@@ -44828,7 +44851,7 @@ function vi_default() {
   };
 }
 
-// node_modules/zod/v4/locales/zh-CN.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/zh-CN.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u7B26", verb: "\u5305\u542B" },
@@ -44943,7 +44966,7 @@ function zh_CN_default() {
   };
 }
 
-// node_modules/zod/v4/locales/zh-TW.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/zh-TW.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u5143", verb: "\u64C1\u6709" },
@@ -45056,7 +45079,7 @@ function zh_TW_default() {
   };
 }
 
-// node_modules/zod/v4/locales/yo.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/locales/yo.js
 var error62 = () => {
   const Sizable = {
     string: { unit: "\xE0mi", verb: "n\xED" },
@@ -45169,7 +45192,7 @@ function yo_default() {
   };
 }
 
-// node_modules/zod/v4/core/registries.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/registries.js
 var _a4;
 var $output2 = /* @__PURE__ */ Symbol("ZodOutput");
 var $input2 = /* @__PURE__ */ Symbol("ZodInput");
@@ -45219,7 +45242,7 @@ function registry2() {
 (_a4 = globalThis).__zod_globalRegistry ?? (_a4.__zod_globalRegistry = registry2());
 var globalRegistry2 = globalThis.__zod_globalRegistry;
 
-// node_modules/zod/v4/core/compile.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/compile.js
 var INVALID2 = Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError2 = class extends Error {
@@ -46829,7 +46852,7 @@ function generateTransformCheck(doc, ctx, schema, accessor) {
   return accessor;
 }
 
-// node_modules/zod/v4/core/api.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/api.js
 function snapshotChecks2(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -47888,7 +47911,7 @@ function _stringFormat2(Class3, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// node_modules/zod/v4/core/to-json-schema.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/to-json-schema.js
 function assignProps2(target, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -48418,7 +48441,7 @@ var createStandardJSONSchemaMethod2 = (schema, io, processors = {}) => (params) 
   return finalize2(ctx, schema);
 };
 
-// node_modules/zod/v4/core/json-schema-processors.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin2 = (agg, key, value) => {
   if (agg[key] === void 0 || value > agg[key])
     agg[key] = value;
@@ -49166,7 +49189,7 @@ function toJSONSchema2(input2, params) {
   return finalize2(ctx, input2);
 }
 
-// node_modules/zod/v4/core/json-schema-generator.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -49244,10 +49267,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// node_modules/zod/v4/core/json-schema.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/json-schema.js
 var json_schema_exports2 = {};
 
-// node_modules/zod/v4/classic/schemas.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/schemas.js
 var schemas_exports4 = {};
 __export(schemas_exports4, {
   ZodAny: () => ZodAny2,
@@ -49428,7 +49451,7 @@ __export(schemas_exports4, {
   xor: () => xor
 });
 
-// node_modules/zod/v4/classic/checks.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/checks.js
 var checks_exports4 = {};
 __export(checks_exports4, {
   endsWith: () => _endsWith2,
@@ -49463,7 +49486,7 @@ __export(checks_exports4, {
   uppercase: () => _uppercase2
 });
 
-// node_modules/zod/v4/classic/errors.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos2 = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod2(proto, key, make) {
   Object.defineProperty(proto, key, {
@@ -49509,7 +49532,7 @@ var ZodRealError2 = /* @__PURE__ */ $constructor2("ZodError", initializer4, void
   Parent: Error
 });
 
-// node_modules/zod/v4/classic/parse.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/parse.js
 var parse3 = /* @__PURE__ */ _parse3(ZodRealError2);
 var parseAsync3 = /* @__PURE__ */ _parseAsync3(ZodRealError2);
 var safeParse3 = /* @__PURE__ */ _safeParse2(ZodRealError2);
@@ -49523,7 +49546,7 @@ var safeDecode3 = /* @__PURE__ */ _safeDecode2(ZodRealError2);
 var safeEncodeAsync3 = /* @__PURE__ */ _safeEncodeAsync2(ZodRealError2);
 var safeDecodeAsync3 = /* @__PURE__ */ _safeDecodeAsync2(ZodRealError2);
 
-// node_modules/zod/v4/classic/schemas.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale2() {
   if (!globalConfig2.localeError)
     config2(en_default2());
@@ -50988,7 +51011,7 @@ function preprocess2(fn, schema) {
   });
 }
 
-// node_modules/zod/v4/classic/compat.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/compat.js
 var ZodIssueCode2 = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -51014,7 +51037,7 @@ var ZodFirstPartyTypeKind2;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind3) {
 })(ZodFirstPartyTypeKind2 || (ZodFirstPartyTypeKind2 = {}));
 
-// node_modules/zod/v4/classic/iso.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/iso.js
 var iso_exports2 = {};
 __export(iso_exports2, {
   ZodISODate: () => ZodISODate2,
@@ -51039,7 +51062,7 @@ function duration4(params) {
   return _isoDuration2(ZodISODuration2, params);
 }
 
-// node_modules/zod/v4/classic/from-json-schema.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/from-json-schema.js
 var z = {
   ...schemas_exports4,
   ...checks_exports4,
@@ -51772,7 +51795,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/zod/v4/core/visit.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/core/visit.js
 var RESOLVING = Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node3, rewritten) => {
@@ -51927,7 +51950,7 @@ function visit(schema, fnOrHandlers) {
   return run(schema);
 }
 
-// node_modules/zod/v4/classic/deep-partial.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/deep-partial.js
 function deepPartial(schema) {
   return visit(schema, {
     object: (s) => s.partial(),
@@ -51939,7 +51962,7 @@ function deepPartial(schema) {
   });
 }
 
-// node_modules/zod/v4/classic/in-out.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -51969,7 +51992,7 @@ function output(schema) {
   });
 }
 
-// node_modules/zod/v4/classic/coerce.js
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/node_modules/zod/v4/classic/coerce.js
 var coerce_exports2 = {};
 __export(coerce_exports2, {
   bigint: () => bigint5,
@@ -51994,11 +52017,11 @@ function date7(params) {
   return _coercedDate2(ZodDate2, params);
 }
 
-// src/tools/local.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tools/local.mjs
 init_config();
 init_data();
 
-// src/characters.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/characters.mjs
 init_paths();
 function safeCall(fn, fallback) {
   try {
@@ -52128,13 +52151,13 @@ async function listCharacters(cfg, { game = "poe1" } = {}) {
   return game === "poe2" ? listPoe2Characters(cfg) : listPoe1Characters(cfg);
 }
 
-// src/tools/local.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tools/local.mjs
 init_paths();
 init_warehouse();
 init_location();
 init_wealth();
 
-// src/passive-tree.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/passive-tree.mjs
 init_tree();
 import fs8 from "node:fs";
 import path9 from "node:path";
@@ -52352,7 +52375,7 @@ function buildPassiveTreeMap(cfg, game) {
   return map2;
 }
 
-// src/tools/util.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tools/util.mjs
 function json2(value) {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
@@ -52370,7 +52393,7 @@ function safe(handler) {
   };
 }
 
-// src/tools/local.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tools/local.mjs
 var snapshotSchema = external_exports.string().optional().describe('"latest" (default) or a snapshot id such as 20261202-124925');
 var gameSchema = external_exports.enum(["poe1", "poe2"]).optional().describe("Game: poe1 (default; poe.game.qq.com pipeline) or poe2 (WeGame companion API)");
 var kindSchema = external_exports.enum(["equipment", "inventory", "stash", "tree", "socketed"]).optional().describe("Item location kind. PoE1: equipment/inventory/stash/tree. PoE2: equipment/socketed/tree");
@@ -53193,10 +53216,10 @@ function registerResources(server) {
   );
 }
 
-// src/tools/action.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tools/action.mjs
 init_config();
 
-// src/ps.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/ps.mjs
 init_paths();
 import { spawn } from "node:child_process";
 import fs12 from "node:fs";
@@ -53418,7 +53441,7 @@ async function runSyncTranslate(cfg, { force = false, offline = false } = {}) {
   };
 }
 
-// src/tools/action.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tools/action.mjs
 var snapshotSchema2 = external_exports.string().optional().describe('"latest" (default) or a snapshot id such as 20261202-124925');
 var currencyToWealth = (currency) => ({
   divine: currency && currency.divine != null ? currency.divine : null,
@@ -53947,7 +53970,7 @@ function registerActionTools(server) {
   );
 }
 
-// src/tools/html.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tools/html.mjs
 init_config();
 function registerHtmlTools(server) {
   server.registerTool(
@@ -54031,7 +54054,7 @@ function registerHtmlTools(server) {
   );
 }
 
-// src/tools/supplement.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/tools/supplement.mjs
 import fs21 from "node:fs";
 import path21 from "node:path";
 init_config();
@@ -54245,7 +54268,7 @@ function registerSupplementTools(server) {
   );
 }
 
-// src/index.mjs
+// E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/index.mjs
 init_data();
 init_paths();
 init_warehouse();

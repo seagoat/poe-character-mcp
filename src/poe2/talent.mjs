@@ -29,11 +29,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseLuaSections } from '../tree.mjs';
 
 export const TREE_CACHE_FORMAT = 1;
 
 const SCRIPT_ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const TREE_FILE_NAME = 'tree.json';
+const TREE_LUA_FILE_NAME = 'tree.lua';
 const DEFAULT_TREE_DIR = 'E:/worksrc/PathOfBuildingCommunity/PathOfBuilding-PoE2/src/TreeData/0_5';
 const DEFAULT_VERSION = '0_5';
 const CACHE_PREFIX = 'poe2-tree-';
@@ -55,10 +57,20 @@ function numberOrNull(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+function toArray(value) {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value)
+      .filter((k) => /^\d+$/.test(k))
+      .sort((a, b) => Number(a) - Number(b));
+    return keys.map((k) => value[k]);
+  }
+  return [];
+}
+
 function stringArray(value) {
-  if (!Array.isArray(value)) return [];
   const out = [];
-  for (const entry of value) {
+  for (const entry of toArray(value)) {
     if (typeof entry === 'string') out.push(entry);
   }
   return out;
@@ -94,7 +106,7 @@ export function resolveTreeDir(cfg) {
   let dir = section.treeDataDir != null ? String(section.treeDataDir).trim() : '';
   dir = dir.replace(/[\\/]+$/, '');
   if (!dir) dir = DEFAULT_TREE_DIR;
-  if (/\.json$/i.test(dir)) dir = path.dirname(dir);
+  if (/\.(?:json|lua)$/i.test(dir)) dir = path.dirname(dir);
   return path.resolve(dir);
 }
 
@@ -108,7 +120,12 @@ export function treeVersion(cfg) {
 }
 
 export function treeSourcePath(cfg) {
-  return path.join(resolveTreeDir(cfg), TREE_FILE_NAME);
+  const dir = resolveTreeDir(cfg);
+  const jsonPath = path.join(dir, TREE_FILE_NAME);
+  if (fs.existsSync(jsonPath)) return jsonPath;
+  const luaPath = path.join(dir, TREE_LUA_FILE_NAME);
+  if (fs.existsSync(luaPath)) return luaPath;
+  return jsonPath;
 }
 
 export function treeCachePath(cfg) {
@@ -120,9 +137,10 @@ export function treeCachePath(cfg) {
 // ---------------------------------------------------------------------------
 
 function projectOptions(rawOptions) {
-  if (!Array.isArray(rawOptions)) return null;
+  const list = toArray(rawOptions);
+  if (list.length === 0) return null;
   const options = [];
-  for (const raw of rawOptions) {
+  for (const raw of list) {
     if (!raw || typeof raw !== 'object') continue;
     options.push({
       id: numberOrNull(raw.id),
@@ -160,26 +178,24 @@ function projectNode(id, raw) {
   return node;
 }
 
-function projectClass(rawClass) {
+function projectClass(rawClass, fallbackIntegerId = null) {
   const source = rawClass && typeof rawClass === 'object' ? rawClass : {};
   const ascendancies = [];
-  if (Array.isArray(source.ascendancies)) {
-    for (const rawAscendancy of source.ascendancies) {
-      if (!rawAscendancy || typeof rawAscendancy !== 'object') continue;
-      const name = rawAscendancy.name != null
-        ? String(rawAscendancy.name)
-        : rawAscendancy.id != null ? String(rawAscendancy.id) : '';
-      if (!name) continue;
-      ascendancies.push({
-        id: rawAscendancy.id != null ? String(rawAscendancy.id) : name,
-        internalId: rawAscendancy.internalId != null ? String(rawAscendancy.internalId) : null,
-        name
-      });
-    }
+  for (const rawAscendancy of toArray(source.ascendancies)) {
+    if (!rawAscendancy || typeof rawAscendancy !== 'object') continue;
+    const name = rawAscendancy.name != null
+      ? String(rawAscendancy.name)
+      : rawAscendancy.id != null ? String(rawAscendancy.id) : '';
+    if (!name) continue;
+    ascendancies.push({
+      id: rawAscendancy.id != null ? String(rawAscendancy.id) : name,
+      internalId: rawAscendancy.internalId != null ? String(rawAscendancy.internalId) : null,
+      name
+    });
   }
   return {
     name: typeof source.name === 'string' ? source.name : '',
-    integerId: numberOrNull(source.integerId),
+    integerId: numberOrNull(source.integerId) ?? fallbackIntegerId,
     ascendancies
   };
 }
@@ -223,9 +239,19 @@ function buildTree(parsed, version, source) {
   }
 
   const classes = [];
-  for (const rawClass of Array.isArray(parsed && parsed.classes) ? parsed.classes : []) {
-    if (!rawClass || typeof rawClass !== 'object') continue;
-    classes.push(projectClass(rawClass));
+  const rawClasses = parsed && parsed.classes;
+  if (Array.isArray(rawClasses)) {
+    for (let idx = 0; idx < rawClasses.length; idx += 1) {
+      const rawClass = rawClasses[idx];
+      if (!rawClass || typeof rawClass !== 'object') continue;
+      classes.push(projectClass(rawClass, idx));
+    }
+  } else if (rawClasses && typeof rawClasses === 'object') {
+    for (const key of Object.keys(rawClasses).sort((a, b) => Number(a) - Number(b))) {
+      const rawClass = rawClasses[key];
+      if (!rawClass || typeof rawClass !== 'object') continue;
+      classes.push(projectClass(rawClass, numberOrNull(key)));
+    }
   }
   const ascendancies = new Map();
   for (const klass of classes) {
@@ -240,7 +266,7 @@ function buildTree(parsed, version, source) {
   }
 
   const jewelSlots = [];
-  for (const rawId of Array.isArray(parsed && parsed.jewelSlots) ? parsed.jewelSlots : []) {
+  for (const rawId of toArray(parsed && parsed.jewelSlots)) {
     const id = numberOrNull(rawId);
     if (id != null) jewelSlots.push(id);
   }
@@ -328,7 +354,9 @@ export function loadTree(cfg, options = {}) {
   }
 
   const text = fs.readFileSync(source, 'utf8');
-  const parsed = JSON.parse(text);
+  const parsed = /\.lua$/i.test(source)
+    ? parseLuaSections(text, ['classes', 'nodes', 'jewelSlots'])
+    : JSON.parse(text);
   const tree = buildTree(parsed, version, source);
   const parsedAt = new Date().toISOString();
   try {
