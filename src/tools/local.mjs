@@ -873,6 +873,58 @@ export function registerLocalTools(server) {
   );
 
   server.registerTool(
+    'poe2_trade_item_pob_text',
+    {
+      title: 'PoE2 trade item CN -> English PoB2 item text (exact simulation input)',
+      description:
+        'Convert a Chinese PoE2 trade listing item (normalized poe-trade-mcp compact listing item: rarity/name/type/base/ilvl/properties/mods + ' +
+        'implicit/crafted/fractured/enchant/rune channels and optional sockets/socketedItems) into English Path of Building 2 <Item> text, ready ' +
+        "for pob-calc-mcp's pob_diff_item / pob_diff_bundles whole-build simulation. Uses the local PoE2 translator (bases/uniques/runes + CN->EN " +
+        'mod templates); emits Rarity/name/base, defence & quality properties (Armour, Evasion Rating, Energy Shield, Runic Ward, Spirit), Sockets/Rune, ' +
+        'Item Level, Implicits, explicit/crafted/fractured/enchant/rune mods and Corrupted. Returns { itemText, baseEn, translatedMods, untranslatedMods, ' +
+        'unknownBase, warnings }. Untranslated CN mod lines are omitted from itemText and listed in untranslatedMods; an unknown base makes the text ' +
+        'unparseable by PoB2 (unknownBase=true + warning).',
+      inputSchema: inputSchema({
+        item: z
+          .object({
+            rarity: z.union([z.string(), z.number()]).optional().describe("'rare'|'unique'|'magic'|'normal' (case-insensitive)"),
+            name: z.string().optional().describe('CN item name (rare name may stay CN; unique names are translated)'),
+            typeLine: z.string().optional().describe('CN base/type line from the trade listing'),
+            baseType: z.string().optional().describe('CN base type'),
+            type: z.string().optional().describe('poe-trade-mcp compact `type` alias'),
+            base: z.string().optional().describe('poe-trade-mcp compact `base` alias'),
+            ilvl: z.number().optional(),
+            corrupted: z.boolean().optional(),
+            sockets: z
+              .any()
+              .optional()
+              .describe("PoB-style socket text ('S S' / 'R-G-B R'), string[], or raw trade socket objects ({group,attr,sColour} or {group,type:'rune'})"),
+            implicitMods: z.array(z.any()).optional(),
+            explicitMods: z.array(z.any()).optional(),
+            fracturedMods: z.array(z.any()).optional(),
+            craftedMods: z.array(z.any()).optional(),
+            enchantMods: z.array(z.any()).optional(),
+            runeMods: z.array(z.any()).optional(),
+            modsCn: z.array(z.any()).optional().describe('Explicit-like fallback when explicitMods is absent'),
+            mods: z.array(z.any()).optional().describe('Explicit-like fallback when explicitMods is absent'),
+            properties: z.array(z.any()).optional().describe('Trade properties [{name,value}] or raw [{name,values}]'),
+            socketedItems: z.array(z.any()).optional().describe('Optional socketed rune items [{name/baseType/typeLine,...}]')
+          })
+          .loose()
+          .describe('Normalized poe-trade-mcp compact listing item (extra fields such as id/price/seller are allowed and ignored)')
+      })
+    },
+    safe(async (args = {}) => {
+      if (!args.item || typeof args.item !== 'object') {
+        throw new Error('item is required (normalized poe-trade-mcp listing item)');
+      }
+      const cfg = loadConfig();
+      const { convertTradeItemToPobText } = await import('../poe2/trade-item-text.mjs');
+      return json(convertTradeItemToPobText(args.item, cfg));
+    })
+  );
+
+  server.registerTool(
     'wealth',
     {
       title: 'Liquid currency wealth summary (unbound vs account-bound)',
